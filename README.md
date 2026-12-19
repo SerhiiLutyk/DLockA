@@ -27,4 +27,4 @@ GitHub Actions збере інсталятор, підпише його й оп�
 
 - `src-tauri/core` — запити, кеш і аналіз на Rust (правила, без AI)
 - `src-tauri/src` — вікно Tauri та автооновлення
-- `ui` — інтерфейс
+- `ui` — інтерфейс; шрифти Forum, Inter, Oswald у `ui/fonts` (ліцензія OFL, тексти поруч)

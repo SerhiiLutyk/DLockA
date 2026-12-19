@@ -7,29 +7,32 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="telegram" hidden></div>
 <header>
-  <div class="marquee">
-    <span class="wing"></span>
-    <div class="brand"><strong>DEADLOCK COACH</strong><em>карти долі твоїх матчів</em></div>
-    <span class="wing right"></span>
+  <div class="wrap bar">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1l15 15-15 15L1 16zM16 6l10 10-10 10L6 16zM6 16h4M22 16h4"/><circle cx="16" cy="16" r="3"/></svg>
+      <span>DEADLOCK COACH</span>
+    </div>
+    <form id="form">
+      <input id="who" aria-label="Профіль Steam" placeholder="посилання на Steam-профіль, SteamID або нік" autocomplete="off" spellcheck="false">
+      <select id="limit" aria-label="Скільки матчів">
+        <option value="50">50 матчів</option><option value="100" selected>100 матчів</option>
+        <option value="300">300 матчів</option><option value="0">увесь час</option>
+      </select>
+      <button class="btn" id="go">Розкласти карти</button>
+    </form>
+    <button class="badge" id="update" hidden></button>
   </div>
-  <form id="form">
-    <input id="who" aria-label="Профіль Steam" placeholder="посилання на Steam-профіль, SteamID або нік" autocomplete="off" spellcheck="false">
-    <select id="limit" aria-label="Скільки матчів">
-      <option value="50">50 матчів</option><option value="100" selected>100 матчів</option>
-      <option value="300">300 матчів</option><option value="0">увесь час</option>
-    </select>
-    <button class="go" id="go">Розкласти карти</button>
-  </form>
-  <nav id="nav"></nav>
+  <nav class="wrap" id="nav"></nav>
 </header>
 <div class="scroll">
-  <div id="status" role="status">Назви себе, і карти розкажуть, де ти програєш.</div>
+  <div id="status" role="status"></div>
   <div id="pick"></div>
   <main id="main"></main>
   <footer><span id="version"></span><button id="check" class="link">Перевірити оновлення</button></footer>
 </div>
+<div id="tip" role="tooltip" hidden></div>
+<script src="art.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
