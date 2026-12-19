@@ -62,6 +62,7 @@ function render(animate = true) {
   if (animate) animateView();
   if (animate) Motion.at(".focus.done .tarot", { count: 36, far: 210 }, 700);
   // після будь-якого перемальовування афіша героя оживає знову
+  keepInView();
   if (D && (tab === "heroes" || tab === "roster")) window.HeroFx?.enter($("#main .poster")?.dataset.hero, animate ? 500 : 80);
 }
 
@@ -299,7 +300,7 @@ document.addEventListener("click", e => {
   else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
   else if (d.hero) showHero(+d.hero);
   else if (d.roster) showRoster(+d.roster);
-  else if (d.about) { state.rhero = +d.about; go("roster"); $(".hero-tile.on")?.scrollIntoView({ block: "nearest" }); }
+  else if (d.about) { state.rhero = +d.about; go("roster"); }
   else if (d.retry !== undefined) { ROSTER.failed = false; render(false); }
   else if (d.copy) {
     navigator.clipboard.writeText(d.copy).then(() => toast("Скопійовано: " + d.copy), () => toast("Не вдалося скопіювати. Виділи текст і натисни Ctrl+C."));

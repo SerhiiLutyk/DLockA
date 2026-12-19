@@ -263,6 +263,16 @@ tr.me{background:#d8b25e22}
 .duel{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;width:100%;padding:6px 8px;background:none;border:0;border-radius:6px;color:var(--bone);text-align:left;font:14px var(--body)}
 .duel:hover{background:var(--s3)}
 .duel b{font:600 16px var(--num)}
+.panel.picks{margin-bottom:14px}
+.counter-row{display:grid;grid-template-columns:minmax(150px,180px) minmax(0,1.6fr) minmax(0,1fr);align-items:end;gap:10px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.counter-row:first-of-type{border-top:0}
+.counter-row>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.counter-row>div>small{width:100%;font-size:11px;color:var(--soft)}
+.pick-chip{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 6px;background:#0a1513;border:1px solid var(--line);border-radius:999px;color:var(--bone);font:13px var(--body);text-align:left}
+.pick-chip:hover{border-color:var(--gold)}
+.pick-chip b{font:600 15px var(--num)}
+.pick-chip.enemy{background:none}
+.pick-chip.enemy span{font-size:15px}.pick-chip.enemy small{display:block;font:12px var(--num);color:var(--soft)}
 .versus{display:grid;grid-template-columns:150px 1fr 64px 64px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #2a474066;font-size:14px}
 .versus b{font:500 15px var(--num);text-align:right}
 .diverge{position:relative;height:10px;background:#050b0a;border-radius:5px}

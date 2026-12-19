@@ -195,9 +195,10 @@ function roster() {
   const option = (value, label) => `<option value="${value}" ${state.rsort === value ? "selected" : ""}>${label}</option>`;
   return `<div class="hero-layout"><nav class="heroes roster" aria-label="Персонажі">
       <input id="rsearch" type="search" aria-label="Пошук героя" placeholder="Пошук героя" autocomplete="off" spellcheck="false">
-      <select data-select="rsort" aria-label="Порядок героїв">${option("name", "За абеткою")}${option("winrate", "За вінрейтом")}${option("pick", "За популярністю")}</select>
+      <select id="rsort" aria-label="Порядок героїв">${option("name", "За абеткою")}${option("winrate", "За вінрейтом")}${option("pick", "За популярністю")}</select>
       ${list.map(q => `<button class="hero-tile ${q.id === h.id ? "on" : ""}" data-roster="${q.id}" data-find="${esc((q.name + " " + q.local).toLowerCase())}">${medal(q.name)}<span><strong>${esc(q.name)}</strong>
-        <small>${q.winrate == null ? "немає даних" : `<span class="${q.winrate >= .5 ? "w" : "l"}">${pct(q.winrate)}</span> · беруть ${pct(q.pick)}`}</small></span></button>`).join("")}</nav>
+        <small>${q.winrate == null ? "немає даних" : `<span class="${q.winrate >= .5 ? "w" : "l"}">${pct(q.winrate)}</span> · беруть ${pct(q.pick)}`}</small></span></button>`).join("")}
+      <p id="rnone" class="none-found" hidden>Нікого не знайдено.</p></nav>
     <div class="hero-detail">${rosterDetail(h)}</div></div>`;
 }
 
@@ -224,15 +225,70 @@ function showRoster(id) {
   const h = rosterList().find(q => q.id === id);
   if (!h) return;
   state.rhero = id;
-  swapHero($(`.hero-tile[data-roster="${id}"]`), rosterDetail(h), h.name);
+  const tile = $(`.hero-tile[data-roster="${id}"]`);
+  if (tile?.hidden) { $("#rsearch").value = ""; filterRoster(""); } // суперника не видно через пошук
+  swapHero(tile, rosterDetail(h), h.name);
   fillBuild(h);
 }
 
+/* обраний герой лишається на очах, коли вкладку малюють заново */
+function keepInView() {
+  const tile = $(".hero-tile.on"), list = tile?.parentElement;
+  if (!list) return;
+  const at = tile.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  if (at < 0 || at + tile.offsetHeight > list.clientHeight) list.scrollTop += at - (list.clientHeight - tile.offsetHeight) / 2;
+}
+
+function filterRoster(text) {
+  const tiles = $$(".roster .hero-tile");
+  tiles.forEach(el => { el.hidden = !el.dataset.find.includes(text); });
+  $("#rnone").hidden = tiles.some(el => !el.hidden);
+}
+
 document.addEventListener("input", e => {
-  if (e.target.id !== "rsearch") return;
-  const text = e.target.value.trim().toLowerCase();
-  $$(".roster .hero-tile").forEach(el => { el.hidden = !el.dataset.find.includes(text); });
+  if (e.target.id === "rsearch") filterRoster(e.target.value.trim().toLowerCase());
 });
+/* сортування лише переставляє плитки: пошук і відкритий герой лишаються */
+document.addEventListener("change", e => {
+  if (e.target.id !== "rsort") return;
+  state.rsort = e.target.value;
+  const list = $(".roster");
+  rosterList().forEach(h => list.append($(`.hero-tile[data-roster="${h.id}"]`)));
+  list.scrollTop = 0;
+  keepInView();
+});
+
+/* «Проти кого»: ким із твоїх героїв брати тих, кому найчастіше програєш */
+function counterPicks() {
+  if (!state.matchup.includes("enemies")) return "";
+  if (!ROSTER.heroes) {
+    if (!ROSTER.failed) loadRoster().then(ok => {
+      const box = $("#picks");
+      if (ok && box && D && tab === "matchups") box.outerHTML = counterPicks();
+    });
+    return `<div id="picks"></div>`;
+  }
+  const names = heroNames();
+  const ids = new Map([...names].map(([id, name]) => [name, id]));
+  const often = D.heroes.filter(h => h.games >= 3);
+  const pool = new Set((often.length ? often : D.heroes).map(h => h.hero_id));
+  const chip = q => `<button class="pick-chip" data-about="${q.id}">${medal(q.name)}<span>${esc(q.name)}</span><b class="${q.winrate >= .5 ? "w" : "l"}">${pct(q.winrate)}</b></button>`;
+  const rows = D[state.matchup].filter(r => r.games >= 3 && r.winrate < .5 && ids.has(r.name))
+    .sort((a, b) => a.winrate - b.winrate || b.games - a.games).slice(0, 3).map(r => {
+      const enemy = ids.get(r.name);
+      const against = [...names].map(([id, name]) => {
+        const duel = ROSTER.counters[id]?.find(d => d[0] === enemy);
+        return duel && duel[2] >= MIN_DUELS && { id, name, winrate: duel[1] / duel[2] };
+      }).filter(Boolean).sort((a, b) => b.winrate - a.winrate);
+      const mine = against.filter(q => pool.has(q.id)).slice(0, 2);
+      const best = against[0];
+      if (!best) return "";
+      return `<div class="counter-row"><button class="pick-chip enemy" data-about="${enemy}">${medal(r.name)}<span>${esc(r.name)}<small>у тебе ${r.wins} з ${r.games}</small></span></button>
+        <div><small>з твоїх героїв</small>${mine.map(chip).join("") || `<span class="mute">замало даних</span>`}</div>
+        ${mine.some(q => q.id === best.id) ? "" : `<div><small>найкращий з усіх</small>${chip(best)}</div>`}</div>`;
+    }).join("");
+  return rows ? panel("picks", "Ким грати проти них", rows, `<span class="mute">вінрейт проти суперника на високих рангах</span>`) : "";
+}
 document.addEventListener("keydown", e => {
   if (e.target.id !== "rsearch" || e.key !== "Enter") return;
   const first = $(".roster .hero-tile:not([hidden])");

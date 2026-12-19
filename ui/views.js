@@ -242,7 +242,7 @@ function matchups() {
   const summary = ranked.length > 1 ? `<p class="summary">${hard}: <b class="l">${esc(ranked[0].name)}</b> (${ranked[0].wins} з ${ranked[0].games}). ${easy}: <b class="w">${esc(ranked.at(-1).name)}</b> (${ranked.at(-1).wins} з ${ranked.at(-1).games}).</p>` : "";
   return `<h1>Проти кого</h1>${summary}<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"]])}
       ${seg("order", [["games", "Найчастіші"], ["best", "Найкращі"], ["worst", "Найгірші"]])}
-      <span class="count">${state.order === "games" ? "" : "лише від 3 матчів"}</span></div>
+      <span class="count">${state.order === "games" ? "" : "лише від 3 матчів"}</span></div>${counterPicks()}
     <section class="panel">${rows.slice(0, 24).map((r, i) => barRow(r, i)).join("") || `<p class="none-found">Замало матчів.</p>`}</section>`;
 }
 
