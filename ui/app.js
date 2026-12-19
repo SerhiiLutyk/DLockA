@@ -162,7 +162,7 @@ async function load(accountId, peek = false) {
   document.body.classList.add("loading");
   syncNav();
   try {
-    D = await invoke("load", { accountId, limit: +$("#limit").value, remember: !peek });
+    D = await invoke("load", { accountId, limit: +$("#limit").value, remember: !peek, steam: $("#steam").checked });
     if (!peek) home = accountId;
     Object.assign(state, { result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null, phase: "all", killer: "", people: "all", psort: "games", pname: "", person: null });
     learnNames(D.people || []);
@@ -179,6 +179,7 @@ async function load(accountId, peek = false) {
     if (freshFate(accountId, card.code)) Loader.finish(card).then(show);
     else { Loader.stop(); show(); }
     status(loadedNote());
+    tellAboutSteam();
   } catch (e) {
     Loader.stop();
     D = previous;
@@ -208,7 +209,7 @@ async function refresh(manual = false) {
   button.textContent = "Оновлюю…";
   try {
     const known = new Set(D.matches.map(m => m.match_id));
-    const data = await invoke("load", { accountId: account, limit: +$("#limit").value, remember: account === home, fresh: manual });
+    const data = await invoke("load", { accountId: account, limit: +$("#limit").value, remember: account === home, fresh: manual, steam: $("#steam").checked });
     const fresh = data.matches.filter(m => !known.has(m.match_id));
     D = data;
     learnNames(D.people || []);
@@ -221,7 +222,9 @@ async function refresh(manual = false) {
       $("#scroll").scrollTop = top;
     }
     if (fresh.length) toast(`Нових матчів: ${fresh.length}. Останній: ${fresh[0].hero}, ${fresh[0].won ? "перемога" : "поразка"}`, fresh[0].match_id);
-    else if (manual) toast("Нових матчів поки немає. Вони з'являються на сервері за кілька хвилин після гри.");
+    else if (manual) toast($("#steam").checked
+      ? "Нових матчів поки немає. Щоб не чекати на сервер, відкрий катку в історії матчів у грі й натисни «Оновити дані»."
+      : "Нових матчів поки немає. Вони з'являються на сервері не одразу після гри.");
   } catch (e) {
     if (manual) status(String(e), true);
   } finally {
@@ -231,6 +234,17 @@ async function refresh(manual = false) {
     lastLoad = Date.now(); // після невдачі не смикати сервер щохвилини
     runPending();
   }
+}
+
+/* свіжі матчі з кешу Steam: увімкнено, поки не вимкнули */
+$("#steam").checked = localStorage.getItem("deadlock-coach-steam") !== "0";
+$("#steam").addEventListener("change", e => localStorage.setItem("deadlock-coach-steam", e.target.checked ? "1" : "0"));
+
+/* один раз кажемо, що саме програма почала передавати */
+function tellAboutSteam() {
+  if (!$("#steam").checked || localStorage.getItem("deadlock-coach-steam-told")) return;
+  localStorage.setItem("deadlock-coach-steam-told", "1");
+  toast("Тепер програма бере свіжі матчі з кешу Steam і передає їхні номери на deadlock-api. Вимкнути можна в «Інший гравець».");
 }
 
 let toastTimer;

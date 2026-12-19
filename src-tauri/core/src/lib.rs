@@ -1,17 +1,23 @@
 //! Доступ до deadlock-api.com з кешем на диску та повне завантаження профілю.
 
 pub mod analysis;
+pub mod steam;
 
 use analysis::{Bench, Hero, Heroes, Item, Items, Match};
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const BASE: &str = "https://api.deadlock-api.com";
 const STEAM64_OFFSET: i64 = 76_561_197_960_265_728;
+
+/// Лише звичайні матчі (game_mode 1): unranked (1) і ranked (4).
+fn usual(entry: &Value) -> bool {
+    entry["game_mode"] == 1 && (entry["match_mode"] == 1 || entry["match_mode"] == 4)
+}
 
 /// Швидке посилання для друзів (s.team/p/xxxx-xxxx): це account id, записаний літерами замість hex.
 fn from_invite(text: &str) -> Option<i64> {
@@ -107,6 +113,19 @@ impl Api {
         }
     }
 
+    /// Кеш необов'язковий: якщо диск не пишеться, працюємо без нього.
+    fn store(&self, name: &str, value: &Value) {
+        let file = self.dir.join(format!("{name}.json.gz"));
+        let _ = (|| -> std::io::Result<()> {
+            std::fs::create_dir_all(file.parent().unwrap_or(&self.dir))?;
+            let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+            gz.write_all(value.to_string().as_bytes())?;
+            let tmp = file.with_extension("tmp");
+            std::fs::write(&tmp, gz.finish()?)?;
+            std::fs::rename(&tmp, &file)
+        })();
+    }
+
     /// JSON з кешу; якщо сервер недоступний, віддає застарілу копію.
     /// max_age = Some(0) - потрібні саме свіжі дані: при невдачі буде помилка, а не стара копія.
     async fn cached(&self, name: &str, path: &str, max_age: Option<u64>) -> Result<Value, ApiError> {
@@ -124,15 +143,7 @@ impl Api {
         }
         match self.get(path, 4).await {
             Ok(value) => {
-                // кеш необов'язковий: якщо диск не пишеться, працюємо без нього
-                let _ = (|| -> std::io::Result<()> {
-                    std::fs::create_dir_all(file.parent().unwrap_or(&self.dir))?;
-                    let mut gz = GzEncoder::new(Vec::new(), Compression::default());
-                    gz.write_all(value.to_string().as_bytes())?;
-                    let tmp = file.with_extension("tmp");
-                    std::fs::write(&tmp, gz.finish()?)?;
-                    std::fs::rename(&tmp, &file)
-                })();
+                self.store(name, &value);
                 Ok(value)
             }
             Err(e) if max_age == Some(0) => Err(e),
@@ -180,6 +191,41 @@ impl Api {
         let path = format!("{}?{}", url.path(), url.query().unwrap_or(""));
         let found = self.get(&path, 3).await?;
         Ok(found.as_array().into_iter().flatten().filter_map(|p| p["account_id"].as_i64()).collect())
+    }
+
+    /// Передає на deadlock-api ключі матчів із кешу Steam, щоб вони з'явились у базі.
+    /// Повертає номери матчів, відомих із кешу, від нових до старих.
+    async fn share_steam_cache(&self, cache: PathBuf) -> Vec<i64> {
+        let file = self.dir.join("steam.json");
+        let mut state: steam::State = std::fs::read(&file).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+        let started = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        // першого разу дивимось два тижні назад, далі лише те, що з'явилось після минулого огляду
+        let since = if state.scanned > 0 { state.scanned.saturating_sub(60) } else { started.saturating_sub(14 * DAY) };
+        let since = UNIX_EPOCH + Duration::from_secs(since);
+        let found = tokio::task::spawn_blocking(move || steam::scan(&cache, since)).await.unwrap_or_default();
+        state.add(found);
+        let pending = state.pending();
+        if !pending.is_empty() {
+            let body: Vec<Value> = pending
+                .iter()
+                .map(|s| json!({"match_id": s.match_id, "cluster_id": s.cluster_id, "metadata_salt": s.metadata_salt, "username": "deadlock-coach"}))
+                .collect();
+            let reply = self
+                .client
+                .post(format!("{BASE}/v1/matches/salts"))
+                .header("content-type", "application/json")
+                .body(Value::Array(body).to_string())
+                .send()
+                .await;
+            // не вдалося - спробуємо наступного разу
+            if reply.is_ok_and(|r| r.status().is_success()) {
+                state.sent.extend(pending.iter().map(|s| s.match_id));
+            }
+        }
+        state.scanned = started;
+        let _ = std::fs::create_dir_all(&self.dir);
+        let _ = std::fs::write(&file, serde_json::to_vec(&state).unwrap_or_default());
+        state.found.iter().map(|s| s.match_id).collect()
     }
 
     /// account_id -> нік. Без імен програма теж працює, тому помилки ігноруються.
@@ -252,27 +298,47 @@ impl Api {
         None
     }
 
+    /// Матч, якого ще немає в історії: сервер бере його зі Steam за переданим ключем.
+    /// Одна спроба, щоб не затримувати завантаження; не вийшло - наступного разу.
+    async fn fresh_meta(&self, match_id: i64) -> Option<Value> {
+        let name = format!("matches/{match_id}");
+        let path = format!("/v1/matches/{match_id}/metadata");
+        if self.dir.join(format!("{name}.json.gz")).exists() {
+            return self.cached(&name, &path, None).await.ok();
+        }
+        let value = self.get(&path, 1).await.ok()?;
+        self.store(&name, &value);
+        Some(value)
+    }
+
     /// limit = 0 означає весь доступний час; fresh - не брати історію з кешу.
     pub async fn load(
         &self,
         account_id: i64,
         limit: usize,
         fresh: bool,
+        steam_cache: Option<PathBuf>,
         hour_of: fn(i64) -> u32,
         progress: Progress<'_>,
     ) -> Result<Loaded, String> {
+        let from_steam = match steam_cache {
+            Some(cache) => {
+                progress("Шукаю нові матчі в кеші Steam…", 0, 0);
+                self.share_steam_cache(cache).await
+            }
+            None => Vec::new(),
+        };
         progress("Отримую історію матчів…", 0, 0);
         let heroes = self.heroes().await?;
         let items = self.items().await?;
         let history = self
             .cached(&format!("history/{account_id}"), &format!("/v1/players/{account_id}/match-history"), Some(if fresh { 0 } else { 600 }))
             .await?;
-        // лише звичайні матчі (game_mode 1): unranked (1) і ranked (4)
         let mut public: Vec<(i64, i64)> = history
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|h| h["game_mode"] == 1 && (h["match_mode"] == 1 || h["match_mode"] == 4))
+            .filter(|h| usual(h))
             .filter_map(|h| Some((h["start_time"].as_i64()?, h["match_id"].as_i64()?)))
             .collect();
         if public.is_empty() {
@@ -303,6 +369,16 @@ impl Api {
                 }
             }
             progress("Завантажую матчі…", done, total);
+        }
+        // свіжі матчі, які вже є в кеші Steam, але ще не дійшли до історії на сервері
+        let listed: HashSet<i64> = history.as_array().into_iter().flatten().filter_map(|h| h["match_id"].as_i64()).collect();
+        let mut extra = 0;
+        for &id in from_steam.iter().filter(|id| !listed.contains(*id)).take(10) {
+            let meta = self.fresh_meta(id).await.filter(|m| usual(&m["match_info"]));
+            if let Some(m) = meta.and_then(|m| analysis::analyze_match(&m, account_id, &heroes, &items, &bench)) {
+                results.push(m);
+                extra += 1;
+            }
         }
         if results.is_empty() {
             return Err("Не вдалося отримати деталі жодного матчу. Спробуй пізніше.".into());
@@ -350,8 +426,8 @@ impl Api {
         let rank = self.get(&format!("/v1/players/{account_id}/rank"), 2).await.unwrap_or_default();
 
         data["profile"] = json!({"account_id": account_id, "name": names.get(&account_id), "badge": rank["badge"]});
-        data["available"] = json!(available);
-        data["failed"] = json!(total - results.len());
+        data["available"] = json!(available + extra);
+        data["failed"] = json!(total + extra - results.len());
         // підсумок за весь час з історії: усі режими, деталі матчів для цього не потрібні
         let entries: &[Value] = history.as_array().map(Vec::as_slice).unwrap_or(&[]);
         let sum = |key: &str| entries.iter().filter_map(|h| h[key].as_i64()).sum::<i64>();

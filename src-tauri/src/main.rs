@@ -4,6 +4,7 @@ use chrono::{Local, TimeZone, Timelike};
 use coach_core::Api;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
@@ -16,6 +17,39 @@ struct AppState {
 
 fn local_hour(t: i64) -> u32 {
     Local.timestamp_opt(t, 0).single().map(|d| d.hour()).unwrap_or(0)
+}
+
+/// Тека встановленого Steam з реєстру Windows.
+#[cfg(windows)]
+fn steam_dir() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(key: isize, subkey: *const u16, value: *const u16, flags: u32, kind: *mut u32, data: *mut u16, size: *mut u32) -> i32;
+    }
+    const CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
+    const TEXT_ONLY: u32 = 2;
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, value) = (wide(r"Software\Valve\Steam"), wide("SteamPath"));
+    let mut buffer = [0u16; 1024];
+    let mut size = std::mem::size_of_val(&buffer) as u32;
+    // SAFETY: рядки завершені нулем, а size - справжній розмір buffer у байтах
+    let code = unsafe {
+        RegGetValueW(CURRENT_USER, key.as_ptr(), value.as_ptr(), TEXT_ONLY, std::ptr::null_mut(), buffer.as_mut_ptr(), &mut size)
+    };
+    let length = (size as usize / 2).saturating_sub(1);
+    (code == 0).then(|| std::ffi::OsString::from_wide(&buffer[..length]).into())
+}
+
+#[cfg(not(windows))]
+fn steam_dir() -> Option<PathBuf> {
+    None
+}
+
+/// Кеш веб-запитів Steam: гра лишає там адреси записів матчів, які завантажила.
+fn steam_cache() -> Option<PathBuf> {
+    let dir = steam_dir()?.join("appcache").join("httpcache");
+    dir.is_dir().then_some(dir)
 }
 
 #[tauri::command]
@@ -43,12 +77,14 @@ async fn load(
     limit: usize,
     remember: Option<bool>,
     fresh: Option<bool>,
+    steam: Option<bool>,
 ) -> Result<Value, String> {
     let _busy = state.loading.try_lock().map_err(|_| "Завантаження вже триває".to_string())?;
     let progress = move |text: &str, done: usize, total: usize| {
         let _ = app.emit("progress", json!({"text": text, "done": done, "total": total}));
     };
-    let loaded = state.api.load(account_id, limit, fresh.unwrap_or(false), local_hour, &progress).await?;
+    let cache = steam.unwrap_or(false).then(steam_cache).flatten();
+    let loaded = state.api.load(account_id, limit, fresh.unwrap_or(false), cache, local_hour, &progress).await?;
     *state.matches.lock().map_err(|e| e.to_string())? = loaded.matches;
     // перегляд чужого профілю не змінює, хто відкривається при запуску
     if remember != Some(false) {

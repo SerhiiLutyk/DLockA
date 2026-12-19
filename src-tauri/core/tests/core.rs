@@ -76,7 +76,7 @@ async fn loads_a_real_profile() {
         .and_then(|m| m["players"][0]["account_id"].as_i64())
         .expect("свіжий звичайний матч");
     let api = coach_core::Api::new(std::env::temp_dir().join("coach-test"));
-    let loaded = api.load(account, 8, false, utc_hour, &|_, _, _| {}).await.expect("завантаження");
+    let loaded = api.load(account, 8, false, None, utc_hour, &|_, _, _| {}).await.expect("завантаження");
     assert!(loaded.data["totals"]["games"].as_u64().unwrap() > 0);
     assert!(!loaded.matches.is_empty());
 }
