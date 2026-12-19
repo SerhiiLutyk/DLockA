@@ -1,0 +1,23 @@
+[workspace]
+members = ["core"]
+
+[package]
+name = "deadlock-coach"
+version = "1.0.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+coach-core = { path = "core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+chrono = "0.4"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

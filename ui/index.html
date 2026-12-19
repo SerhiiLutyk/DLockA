@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deadlock Coach</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <div class="brand"><span>Deadlock</span><strong>COACH</strong><em>слідчий відділ твоїх матчів</em></div>
+  <nav id="nav"></nav>
+  <div class="foot">
+    <button id="check" class="link">Перевірити оновлення</button>
+    <div id="version"></div>
+  </div>
+</aside>
+<div class="desk">
+  <div id="telegram" hidden></div>
+  <div class="sheet">
+    <form id="form">
+      <label for="who">Кого розслідуємо?</label>
+      <input id="who" placeholder="посилання на Steam-профіль, SteamID або нік" autocomplete="off" spellcheck="false">
+      <select id="limit" aria-label="Скільки матчів">
+        <option value="50">50 матчів</option><option value="100" selected>100 матчів</option>
+        <option value="300">300 матчів</option><option value="0">увесь час</option>
+      </select>
+      <button class="go" id="go">Відкрити справу</button>
+    </form>
+    <div id="status" role="status">Встав посилання на свій профіль Steam, і програма підніме твої матчі.</div>
+    <div id="pick"></div>
+    <main id="main"></main>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
