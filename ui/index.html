@@ -7,30 +7,28 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<aside>
-  <div class="brand"><span>Deadlock</span><strong>COACH</strong><em>слідчий відділ твоїх матчів</em></div>
+<div id="telegram" hidden></div>
+<header>
+  <div class="marquee">
+    <span class="wing"></span>
+    <div class="brand"><strong>DEADLOCK COACH</strong><em>карти долі твоїх матчів</em></div>
+    <span class="wing right"></span>
+  </div>
+  <form id="form">
+    <input id="who" aria-label="Профіль Steam" placeholder="посилання на Steam-профіль, SteamID або нік" autocomplete="off" spellcheck="false">
+    <select id="limit" aria-label="Скільки матчів">
+      <option value="50">50 матчів</option><option value="100" selected>100 матчів</option>
+      <option value="300">300 матчів</option><option value="0">увесь час</option>
+    </select>
+    <button class="go" id="go">Розкласти карти</button>
+  </form>
   <nav id="nav"></nav>
-  <div class="foot">
-    <button id="check" class="link">Перевірити оновлення</button>
-    <div id="version"></div>
-  </div>
-</aside>
-<div class="desk">
-  <div id="telegram" hidden></div>
-  <div class="sheet">
-    <form id="form">
-      <label for="who">Кого розслідуємо?</label>
-      <input id="who" placeholder="посилання на Steam-профіль, SteamID або нік" autocomplete="off" spellcheck="false">
-      <select id="limit" aria-label="Скільки матчів">
-        <option value="50">50 матчів</option><option value="100" selected>100 матчів</option>
-        <option value="300">300 матчів</option><option value="0">увесь час</option>
-      </select>
-      <button class="go" id="go">Відкрити справу</button>
-    </form>
-    <div id="status" role="status">Встав посилання на свій профіль Steam, і програма підніме твої матчі.</div>
-    <div id="pick"></div>
-    <main id="main"></main>
-  </div>
+</header>
+<div class="scroll">
+  <div id="status" role="status">Назви себе, і карти розкажуть, де ти програєш.</div>
+  <div id="pick"></div>
+  <main id="main"></main>
+  <footer><span id="version"></span><button id="check" class="link">Перевірити оновлення</button></footer>
 </div>
 <script src="app.js"></script>
 </body>
