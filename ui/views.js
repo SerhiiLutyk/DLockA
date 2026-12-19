@@ -1,0 +1,212 @@
+"use strict";
+/* Екрани. Дані й тексти аналізу приходять з Rust без змін. */
+
+const LEVELS = ["", "дрібниця", "важливо", "критично"];
+const state = { trend: "winrate", result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null, matchup: "lane_enemies", order: "games", current: null };
+
+const timesIn = (text, duration) => [...String(text).matchAll(/(\d{1,3}):([0-5]\d)/g)]
+  .map(q => +q[1] * 60 + +q[2]).filter(t => t <= duration);
+const codeOf = title => D.recurring.find(r => r.title === title)?.code || "clean";
+const seg = (key, options) => `<span class="seg">${options.map(([v, label]) => `<button data-set="${key}" data-value="${v}" class="${state[key] === v ? "on" : ""}">${label}</button>`).join("")}</span>`;
+const panel = (cls, title, body, extra = "") => `<section class="panel ${cls}"><div class="head"><h2>${title}</h2>${extra}</div>${body}</section>`;
+function table(head, rows) {
+  if (!rows.length) return `<p class="none-found">Записів поки немає.</p>`;
+  return `<div class="scrollx"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+/* ---------- огляд ---------- */
+
+function ring(value, label) {
+  const len = 2 * Math.PI * 60;
+  return `<div class="ring"><svg viewBox="0 0 144 144"><circle class="track" cx="72" cy="72" r="60"/><circle class="value" cx="72" cy="72" r="60" style="--len:${len * value}"/></svg>
+    <b><span data-count="${value * 100}" data-suffix="%">${pct(value)}</span><small>${label}</small></b></div>`;
+}
+
+function overview() {
+  const t = D.totals, kda = t.kills + t.deaths + t.assists || 1;
+  const last = D.matches.slice(0, 30).reverse();
+  const maxSouls = Math.max(...last.map(m => m.souls), 1);
+  const streak = D.matches.findIndex(m => m.won !== D.matches[0].won);
+  const curses = D.goals.map((g, i) => `<button class="panel c4 curse" data-filter="${esc(g.title)}" style="--tw:104px">
+      ${tarot(g.code, "", "mini")}<div><div class="big" data-count="${g.share * 100}" data-suffix="%">${pct(g.share)}</div><h3>${esc(g.title)}</h3>
+      <p>${esc(g.advice)}</p><p>в останніх п'яти: ${g.last5} з 5 · <u>показати матчі</u></p></div></button>`).join("");
+  const trends = {
+    winrate: () => lineChart(D.trend.map(q => [q.i, q.winrate]), { fmt: pct, xfmt: v => "матч " + v, ref: .5 }),
+    souls: () => lineChart(D.trend.map(q => [q.i, q.souls_min]), { xfmt: v => "матч " + v }),
+    deaths: () => lineChart(D.trend.map(q => [q.i, q.deaths]), { fmt: v => num(v, 1), xfmt: v => "матч " + v }),
+  };
+  return `<div class="grid">
+      <section class="panel c4 ringbox">${ring(t.winrate, "вінрейт")}<div class="stat"><small>матчів</small><b data-count="${t.games}">${t.games}</b><small>перемог ${t.wins} · поразок ${t.games - t.wins}</small></div></section>
+      <section class="panel c3 stat"><small>вбивства / смерті / асисти</small><b>${num(t.kills, 1)} / ${num(t.deaths, 1)} / ${num(t.assists, 1)}</b>
+        <div class="kdabar"><i class="k" style="width:${t.kills / kda * 100}%"></i><i class="d" style="width:${t.deaths / kda * 100}%"></i><i class="a" style="width:${t.assists / kda * 100}%"></i></div>
+        <small style="margin-top:12px">душ за матч</small><b data-count="${t.souls}">${num(t.souls)}</b></section>
+      <section class="panel c5"><div class="head"><h2>Останні ${last.length}</h2><span class="mute">${D.matches[0].won ? "серія перемог" : "серія поразок"}: ${streak < 0 ? D.matches.length : streak}</span></div>
+        <div class="form-strip">${last.map((m, i) => `<button class="${m.won ? "" : "l"}" data-match="${m.match_id}" style="--h:${Math.max(18, m.souls / maxSouls * 100)}%;${delay(i, 22)}" data-tip="${m.won ? "перемога" : "поразка"} · ${esc(m.hero)}\n${m.kills}/${m.deaths}/${m.assists}, ${num(m.souls)} душ" aria-label="матч: ${esc(m.hero)}"></button>`).join("")}</div>
+        <small class="mute">висота — душі, зелений — перемога, синій — поразка</small></section>
+    </div>
+    <h2 style="margin:4px 0 10px">Твої три прокляття</h2>
+    <div class="grid">${curses || `<section class="panel c12 none-found">Повторюваних помилок не знайдено.</section>`}</div>
+    <div class="grid">
+      ${panel("c7", state.trend === "winrate" ? `Форма, середнє за ${D.window}` : "Форма", trends[state.trend](), seg("trend", [["winrate", "Вінрейт"], ["souls", "Душі/хв"], ["deaths", "Смерті"]]))}
+      ${panel("c5", "Коли ти помираєш", deathBars(D.death_minutes))}
+    </div>`;
+}
+
+/* ---------- матчі ---------- */
+
+function filtered() {
+  const list = D.matches.filter(m =>
+    (state.result === "all" || m.won === (state.result === "win")) &&
+    (!state.hero || m.hero === state.hero) &&
+    (!state.mistake || m.mistakes.includes(state.mistake)));
+  const by = { souls: m => -m.souls, deaths: m => -m.deaths, lane: m => m.lane_diff }[state.sort];
+  return by ? [...list].sort((a, b) => by(a) - by(b)) : list;
+}
+
+function matches() {
+  const list = filtered();
+  const option = (value, label, sel) => `<option value="${esc(value)}" ${value === sel ? "selected" : ""}>${esc(label)}</option>`;
+  const names = [...new Set(D.matches.map(m => m.hero))].sort();
+  const tickets = list.slice(0, state.shown).map((m, i) => `<button class="ticket ${m.won ? "" : "lost"}" data-match="${m.match_id}" style="${delay(i % 60, 28)}">
+      ${medal(m.hero)}<span><strong>${esc(m.hero)}</strong><small class="${m.won ? "w" : "l"}">${m.won ? "перемога" : "поразка"} · ${date(m.start)} · ${time(m.duration)}</small></span>
+      <span><b>${m.kills} / ${m.deaths} / ${m.assists}</b><span class="kdabar"><i class="k" style="width:${m.kills / (m.kills + m.deaths + m.assists || 1) * 100}%"></i><i class="d" style="width:${m.deaths / (m.kills + m.deaths + m.assists || 1) * 100}%"></i><i class="a" style="width:${m.assists / (m.kills + m.deaths + m.assists || 1) * 100}%"></i></span></span>
+      <span><b>${num(m.souls / 1000, 1)}k</b><small>душ</small></span>
+      <span class="lane"><b class="${m.lane_diff < 0 ? "bad" : "good"}">${m.lane_diff > 0 ? "+" : ""}${num(m.lane_diff)}</b><small>лінія</small></span>
+      <span class="icons">${m.mistakes.map(title => { const a = ARCANA[codeOf(title)]; return `<span class="s${a.severity}" data-tip="${esc(title)}">${icon(a.icon)}</span>`; }).join("")}</span>
+      <span class="chev">›</span></button>`).join("");
+  return `<div class="toolbar">${seg("result", [["all", "Усі"], ["win", "Перемоги"], ["loss", "Поразки"]])}
+      <select data-select="hero" aria-label="Герой">${option("", "Усі герої", state.hero)}${names.map(n => option(n, n, state.hero)).join("")}</select>
+      <select data-select="mistake" aria-label="Помилка">${option("", "Будь-які помилки", state.mistake)}${D.recurring.map(r => option(r.title, r.title, state.mistake)).join("")}</select>
+      <select data-select="sort" aria-label="Сортування">${option("new", "Спочатку нові", state.sort)}${option("souls", "Найбільше душ", state.sort)}${option("deaths", "Найбільше смертей", state.sort)}${option("lane", "Найгірша лінія", state.sort)}</select>
+      <span class="count">${list.length} матчів · перемог ${pct(list.length ? list.filter(m => m.won).length / list.length : 0)}</span></div>
+    <div class="list">${tickets || `<p class="none-found">За цими фільтрами матчів немає.</p>`}</div>
+    ${list.length > state.shown ? `<p style="text-align:center"><button class="btn ghost" data-more>Показати ще ${Math.min(60, list.length - state.shown)}</button></p>` : ""}`;
+}
+
+/* ---------- помилки ---------- */
+
+function mistakes() {
+  const recent = [...D.matches.slice(0, 20)].reverse();
+  return `<h1>Повторювані помилки</h1><p class="mute">Порівняй вінрейт із помилкою та без неї: так видно, що коштує найдорожче.</p>`
+    + D.recurring.map(r => { const a = ARCANA[r.code]; return `<section class="panel trial s${a.severity}">${icon(a.icon)}
+      <div><span class="mute">${a.roman} · ${a.name}</span><h3>${esc(r.title)}</h3><p class="mute" style="margin:2px 0 0;font-size:13px">${esc(r.advice)}</p></div>
+      <div><small class="mute">у ${r.count} матчах, ${pct(r.share)}</small><div class="meter"><i style="--w:${r.share * 100}%"></i></div>
+        <div class="dots" style="margin-top:8px" data-tip="Останні 20 матчів, зліва старіші. Червоний ромб — помилка була.">${recent.map(m => `<i class="${m.mistakes.includes(r.title) ? "hit" : ""}"></i>`).join("")}</div></div>
+      <div><small class="mute">вінрейт з помилкою ${pct(r.wr_with)}</small><div class="meter loss"><i style="--w:${r.wr_with * 100}%"></i></div>
+        <small class="mute">без неї ${pct(r.wr_without)}</small><div class="meter win"><i style="--w:${(r.wr_without || 0) * 100}%"></i></div></div>
+      <button class="btn ghost" data-filter="${esc(r.title)}">Матчі</button></section>`; }).join("");
+}
+
+/* ---------- герої ---------- */
+
+function heroes() {
+  const h = D.heroes.find(q => q.hero_id === state.heroSel) || D.heroes[0];
+  const value = (c, v) => c.key === "accuracy" ? pct(v) : num(v, v < 20 ? 1 : 0);
+  const items = list => table(["предмет", "ти", "топи", "вінрейт у топів"], list.map(i => `<tr><td>${esc(i.name)} <span class="mute">T${i.tier}</span></td><td>${pct(i.you)}</td><td class="barcell" style="--w:${i.top * 100}%">${pct(i.top)}</td><td>${pct(i.winrate)}</td></tr>`));
+  return `<div class="hero-layout"><nav class="heroes" aria-label="Герої">${D.heroes.map((q, i) => `<button class="hero-tile ${q === h ? "on" : ""}" data-hero="${q.hero_id}" style="${delay(i, 25)}">${medal(q.hero)}<span><strong>${esc(q.hero)}</strong>
+      <small>${q.games} ігор · <span class="${q.winrate >= .5 ? "w" : "l"}">${pct(q.winrate)}</span></small></span></button>`).join("")}</nav>
+    <div><div class="grid">
+      <section class="panel c4 ringbox">${ring(h.winrate, "вінрейт")}<div class="stat"><h2>${esc(h.hero)}</h2><small>${h.games} матчів</small><small style="margin-top:8px">душ за матч</small><b>${num(h.souls)}</b><small>смертей</small><b>${num(h.deaths, 1)}</b></div></section>
+      ${panel("c8", "Ти проти медіани високих рангів", h.compare.map(c => `<div class="versus"><span>${c.label}</span>
+        <span class="diverge" data-tip="${c.diff >= 0 ? "краще на " : "гірше на "}${pct(Math.abs(c.diff))}"><i class="${c.diff >= 0 ? "good" : "bad"}" style="--w:${Math.min(Math.abs(c.diff), 1) * 50}%"></i></span>
+        <b data-tip="ти">${value(c, c.you)}</b><b class="mute" data-tip="топи">${value(c, c.top)}</b></div>`).join(""), `<span class="mute">ти · топи</span>`)}
+    </div>`
+    + (h.items ? `<div class="grid">${panel("c6", "Топи беруть, а ти рідко", items(h.items.missing))}${panel("c6", "Береш ти, а топи рідко", items(h.items.extra))}</div>
+      <p class="mute">Відсоток у топів рахується відносно найпопулярнішого предмета цього героя.</p>` : `<p class="none-found">Порівняння предметів з'являється від 3 матчів на герої.</p>`)
+    + `</div></div>`;
+}
+
+/* ---------- матчапи та звички ---------- */
+
+const barRow = (r, i, badge = true) => `<div class="bar-row" style="${delay(i)}">${badge ? medal(r.name) : "<span></span>"}<span>${esc(r.name)}</span>
+  <div class="meter ${r.winrate >= .5 ? "win" : "loss"}"><i style="--w:${r.winrate * 100}%"></i></div>
+  <b class="${r.winrate >= .5 ? "w" : "l"}">${r.games ? pct(r.winrate) : "–"}</b><small>${r.wins} з ${r.games}</small></div>`;
+
+function matchups() {
+  const all = D[state.matchup];
+  const solid = all.filter(r => r.games >= 3);
+  const rows = state.order === "games" ? all : [...solid].sort((a, b) => state.order === "best" ? b.winrate - a.winrate : a.winrate - b.winrate);
+  return `<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"], ["mates", "Гравці"]])}
+      ${seg("order", [["games", "Найчастіші"], ["best", "Найкращі"], ["worst", "Найгірші"]])}
+      <span class="count">${state.order === "games" ? "" : "лише від 3 матчів"}</span></div>
+    <section class="panel">${rows.slice(0, 24).map((r, i) => barRow(r, i)).join("") || `<p class="none-found">Замало матчів.</p>`}</section>`;
+}
+
+function habits() {
+  const block = (cls, title, rows) => panel(cls, title, rows.map((r, i) => `<div style="margin-bottom:12px"><div class="head" style="margin:0 0 4px"><span>${esc(r.name)}</span><span><b class="num ${r.winrate >= .5 ? "w" : "l"}">${r.games ? pct(r.winrate) : "–"}</b> <small class="mute">${r.wins} з ${r.games}</small></span></div>
+    <div class="meter ${r.winrate >= .5 ? "win" : "loss"}"><i style="--w:${r.winrate * 100}%;animation-delay:${i * 80}ms"></i></div></div>`).join("") || `<p class="none-found">Замало матчів.</p>`);
+  return `<h1>Тільт і час</h1><p class="mute">Коли краще зупинитися.</p><div class="grid">
+    ${block("c4", "Після поразок", D.streaks)}${block("c4", "Час доби", D.hours)}${block("c4", "Тривалість матчу", D.lengths)}</div>`;
+}
+
+/* ---------- один матч ---------- */
+
+const TEAM_TYPES = [
+  ["Провальний бій", "Провальний бій", "swords", 3], ["Злита перевага", "Злита перевага", "fall", 3],
+  ["Лінія", "Програна лінія команди", "gate", 2], ["Мід-боса", "Мід-бос у ворогів", "crown", 2],
+  ["Найбільше смертей", "Найбільше смертей", "skull", 1],
+];
+
+/* Єдиний вигляд для твоїх помилок і помилок команди. */
+function findings(m) {
+  const mine = m.mistakes.map(q => ({
+    code: q.code, title: q.title, text: q.detail, advice: q.advice,
+    severity: ARCANA[q.code].severity, icon: ARCANA[q.code].icon,
+    times: q.code === "too_many_deaths" ? m.death_times : timesIn(q.detail, m.duration),
+  })).sort((a, b) => b.severity - a.severity);
+  const team = [];
+  for (const text of m.team_notes) {
+    const [, title, name, severity] = TEAM_TYPES.find(t => text.startsWith(t[0])) || ["", "Команда", "swords", 1];
+    let group = team.find(g => g.title === title);
+    if (!group) team.push(group = { title, severity, icon: name, lines: [], times: [] });
+    group.lines.push(text);
+    group.times.push(...timesIn(text, m.duration));
+  }
+  return { mine, team: team.sort((a, b) => b.severity - a.severity) };
+}
+
+const chips = times => times.slice(0, 6).map(t => `<button class="chip" data-at="${t}">${time(t)}</button>`).join("")
+  + (times.length > 6 ? `<span class="more">і ще ${times.length - 6}</span>` : "");
+const mistakeCard = q => `<article class="mistake s${q.severity}" data-times="${q.times.join(",")}">${icon(q.icon)}<div>
+  <span class="level">${LEVELS[q.severity]}</span><h3>${esc(q.title)}${q.lines?.length > 1 ? ` × ${q.lines.length}` : ""}</h3>${(q.lines || [q.text]).map(line => `<p>${esc(line)}</p>`).join("")}
+  ${q.advice ? `<p class="mute">${esc(q.advice)}</p>` : ""}${chips(q.times)}</div></article>`;
+
+function matchView(m) {
+  const { mine, team } = findings(m);
+  const main = mine[0] || team[0];
+  const order = filtered(), at = order.findIndex(q => q.match_id === m.match_id);
+  const max = key => Math.max(...m.board.map(r => r[key]), 1);
+  const top = { souls: max("souls"), damage: max("damage"), obj_damage: max("obj_damage"), healing: max("healing") };
+  const cell = (r, key) => `<td class="barcell" style="--w:${r[key] / top[key] * 100}%">${num(r[key])}</td>`;
+  const board = ally => table([ally ? "твоя команда" : "вороги", "K/D/A", "душі", "урон", "об'єкти", "лікування"],
+    m.board.filter(r => r.ally === ally).map(r => `<tr class="${r.me ? "me" : ""}"><td>${esc(r.hero)}${r.me ? " (ти)" : ""}</td><td>${r.kills}/${r.deaths}/${r.assists}</td>${cell(r, "souls")}${cell(r, "damage")}${cell(r, "obj_damage")}${cell(r, "healing")}</tr>`));
+  const step = (offset, label, key) => `<button class="btn ghost" data-match="${order[at + offset]?.match_id}" ${order[at + offset] ? "" : "disabled"} data-tip="клавіша ${key}">${label}</button>`;
+
+  return `<div class="matchbar"><button class="btn ghost" data-back data-tip="Esc">← Матчі</button>
+      ${step(-1, "‹ Новіший", "←")}${step(1, "Старіший ›", "→")}<span class="mute">${at + 1} з ${order.length}</span>
+      <span class="seg jump">${[["lead", "Вирок"], ["chrono", "Хронологія"], ["errors", "Помилки"], ["teams", "Команди"], ["build", "Покупки"]].map(([id, label]) => `<button data-jump="${id}">${label}</button>`).join("")}</span></div>
+
+    <div class="lead" id="sec-lead">${tarot(mine[0]?.code || "clean", "", "flip tilt")}
+      <div class="lead-info">
+        <div class="lead-head">${medal(m.hero)}<h1>${esc(m.hero)}</h1><span class="outcome ${m.won ? "w" : "l"}">${m.won ? "перемога" : "поразка"}</span><span class="mute">${date(m.start)} · матч № ${m.match_id}</span></div>
+        <div class="numbers"><div class="stat"><small>K / D / A</small><b>${m.kills} / ${m.deaths} / ${m.assists}</b></div><div class="stat"><small>душі</small><b data-count="${m.souls}">${num(m.souls)}</b></div>
+          <div class="stat"><small>лінія</small><b class="${m.lane_diff < 0 ? "bad" : "good"}">${m.lane_diff > 0 ? "+" : ""}${num(m.lane_diff)}</b></div><div class="stat"><small>тривалість</small><b>${time(m.duration)}</b></div></div>
+        ${main ? `<div class="verdict" data-times="${main.times.join(",")}">${icon(main.icon)}<div><div class="over">Вирок матчу</div><h3>${esc(main.title)}</h3><p>${esc(main.text || main.lines[0])}</p>${main.advice ? `<p class="advice">${esc(main.advice)}</p>` : ""}${chips(main.times)}</div></div>`
+          : `<div class="verdict none">${icon("crown")}<div><div class="over">Вирок матчу</div><h3>Чисто</h3><p>За правилами програми помилок не знайдено.</p></div></div>`}
+      </div></div>
+
+    <div id="sec-chrono">${panel("", "Хронологія", `<div id="chrono"></div>
+      <div class="replay"><button class="play" id="play" aria-label="Прокрутити матч" data-tip="Прокрутити матч (пробіл)">▶</button>
+        <input type="range" id="seek" min="0" max="${m.duration}" aria-label="Момент матчу"><div class="readout" id="readout"></div></div>
+      <div class="legend"><span><i style="background:var(--us)"></i>веде твоя команда / виграний бій</span><span><i style="background:var(--them)"></i>ведуть вороги / програний бій</span><span>${icon("swords")}бій</span><span>${icon("skull", "bad")}твоя смерть</span><span>${icon("tower")}втрачений об'єкт</span><span>${icon("crown")}мід-бос</span></div>`)}</div>
+
+    <div class="grid" id="sec-errors" style="margin-top:14px">
+      ${panel("c6", "Твої помилки", `<div class="cards">${mine.map(mistakeCard).join("") || `<p class="none-found">За правилами програми помилок не знайдено.</p>`}</div>`)}
+      ${panel("c6", "Помилки команди", `<div class="cards">${team.map(mistakeCard).join("") || `<p class="none-found">Помітних провалів не знайдено.</p>`}</div>`)}
+    </div>
+    <div class="grid" id="sec-teams">${panel("c12", "Команди", board(true) + "<div style='height:14px'></div>" + board(false))}</div>
+    <div class="grid" id="sec-build">
+      ${panel("c7", "Твої покупки по порядку", `<div class="items">${m.build.map((b, i) => `<div class="item ${b.sold ? "sold" : ""}" style="${delay(i, 30)}" ${b.sold ? `data-tip="продано на ${time(b.sold)}"` : ""}>${esc(b.name)}<small>${time(b.t)} · T${b.tier}</small></div>`).join("")}</div>`)}
+      ${panel("c5", "Твої душі", lineChart(m.timeline.map(q => [q.t, q.me]), { xfmt: time, width: 440 }))}
+    </div>`;
+}
