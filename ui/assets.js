@@ -2,12 +2,12 @@
 /* Арти героїв та іконки предметів із гри (deadlock-api.com). Без мережі лишаються медальйони з літерами. */
 
 const ART = { heroes: {}, items: {} };
-const ASSET_KEY = "deadlock-coach-art-1";
+const ASSET_KEY = "deadlock-coach-art-2";
 
 async function loadArt() {
   try { Object.assign(ART, JSON.parse(localStorage.getItem(ASSET_KEY) || "{}")); } catch { /* пошкоджений кеш просто перезапишемо */ }
   try {
-    const [heroes, items] = await Promise.all(["heroes", "items"].map(async kind => {
+    const [heroes, items, map] = await Promise.all(["heroes", "items", "map"].map(async kind => {
       const reply = await fetch("https://api.deadlock-api.com/v1/assets/" + kind);
       if (!reply.ok) throw new Error(reply.status);
       return reply.json();
@@ -18,6 +18,7 @@ async function loadArt() {
     }]));
     ART.items = Object.fromEntries(items.filter(i => i.shop_image_webp || i.image_webp)
       .map(i => [i.name, { img: i.shop_image_webp || i.image_webp, slot: i.item_slot_type }]));
+    ART.map = map.images?.minimap;
     localStorage.setItem(ASSET_KEY, JSON.stringify(ART));
     return true;
   } catch {

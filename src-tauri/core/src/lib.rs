@@ -318,7 +318,7 @@ impl Api {
                 json!({
                     "match_id": m.match_id, "start": m.start, "duration": m.duration, "won": m.won,
                     "hero": m.hero, "kills": m.kills, "deaths": m.deaths, "assists": m.assists,
-                    "souls": m.souls, "lane_diff": m.lane_diff,
+                    "souls": m.souls, "lane_diff": m.lane_diff, "death_spots": m.death_spots,
                     "mistakes": m.mistakes.iter().map(|x| x.title).collect::<Vec<_>>(),
                 })
             })

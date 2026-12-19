@@ -7,6 +7,8 @@ use std::collections::{BTreeSet, HashMap};
 
 const LANE_CHECK_S: i64 = 540;
 const EARLY_S: i64 = 600;
+/// Половина сторони квадрата мінімапи в ігрових координатах.
+const MAP_RADIUS: f64 = 10752.0;
 
 const MISTAKES: [(&str, &str, &str); 9] = [
     ("lane_lost", "Програна лінія", "Грай обережніше з першими хвилями: забирай душі й деніай, не розмінюйся без переваги."),
@@ -125,6 +127,16 @@ pub struct Buy {
     pub item: Item,
 }
 
+/// Місце смерті на мінімапі (0..1); своя база завжди внизу.
+#[derive(Serialize, Clone)]
+pub struct Spot {
+    pub t: i64,
+    pub x: f64,
+    pub y: f64,
+    /// Герой, що вбив; None - крипи, вежа тощо.
+    pub killer: Option<String>,
+}
+
 #[derive(Serialize, Clone)]
 pub struct Match {
     pub match_id: i64,
@@ -147,6 +159,7 @@ pub struct Match {
     pub fights: Vec<Fight>,
     pub build: Vec<Buy>,
     pub death_times: Vec<i64>,
+    pub death_spots: Vec<Spot>,
 }
 
 fn int(v: &Value, key: &str) -> i64 {
@@ -455,6 +468,26 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
         })
         .collect();
 
+    // друга команда дзеркалиться, щоб обидві сторони накладались одна на одну
+    let side = if team == 0 { 1.0 } else { -1.0 };
+    let death_spots: Vec<Spot> = deaths_of(me)
+        .iter()
+        .filter_map(|d| {
+            let x = d["death_pos"]["x"].as_f64()?;
+            let y = d["death_pos"]["y"].as_f64()?;
+            let killer = d["killer_player_slot"]
+                .as_i64()
+                .and_then(|slot| players.iter().find(|p| int(p, "player_slot") == slot && int(p, "team") == enemy))
+                .map(|p| hero_name(int(p, "hero_id")));
+            Some(Spot {
+                t: int(d, "game_time_s"),
+                x: 0.5 + side * x / (2.0 * MAP_RADIUS),
+                y: 0.5 - side * y / (2.0 * MAP_RADIUS),
+                killer,
+            })
+        })
+        .collect();
+
     Some(Match {
         match_id: int(info, "match_id"),
         start: int(info, "start_time"),
@@ -476,6 +509,7 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
         fights,
         build,
         death_times: my_deaths,
+        death_spots,
     })
 }
 

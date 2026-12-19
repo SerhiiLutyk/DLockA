@@ -2,7 +2,7 @@
 /* Екрани. Дані й тексти аналізу приходять з Rust без змін. */
 
 const LEVELS = ["", "дрібниця", "важливо", "критично"];
-const state = { trend: "winrate", result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null, matchup: "lane_enemies", order: "games", current: null };
+const state = { trend: "winrate", result: "all", hero: "", mistake: "", sort: "new", shown: 60, phase: "all", killer: "", heroSel: null, matchup: "lane_enemies", order: "games", current: null };
 
 const timesIn = (text, duration) => [...String(text).matchAll(/(\d{1,3}):([0-5]\d)/g)]
   .map(q => +q[1] * 60 + +q[2]).filter(t => t <= duration);
@@ -256,6 +256,7 @@ function matchView(m) {
       ${panel("c6", "Твої помилки", `<div class="cards">${mine.map(mistakeCard).join("") || `<p class="none-found">За правилами програми помилок не знайдено.</p>`}</div>`)}
       ${panel("c6", "Помилки команди", `<div class="cards">${team.map(mistakeCard).join("") || `<p class="none-found">Помітних провалів не знайдено.</p>`}</div>`)}
     </div>
+    ${matchDeaths(m)}
     <div class="grid" id="sec-teams">${panel("c12", "Команди", board(true) + "<div style='height:14px'></div>" + board(false))}</div>
     <div class="grid" id="sec-build">
       ${panel("c7", "Твої покупки по порядку", `<div class="items">${m.build.map((b, i) => `<div class="item ${b.sold ? "sold" : ""}" style="${delay(i, 30)}" ${b.sold ? `data-tip="продано на ${time(b.sold)}"` : ""}>${itemIcon(b.name)}<span>${esc(b.name)}<small>${time(b.t)} · T${b.tier}</small></span></div>`).join("")}</div>`)}

@@ -9,6 +9,7 @@ const TABS = [
   ["overview", "Огляд", overview, '<path d="M4 8l5-1 2 13-5 1zM10 4h6v14h-6M16 7l4 2-3 11-3-1"/>'],
   ["matches", "Матчі", matches, '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="10" cy="18" r="1.6"/>'],
   ["mistakes", "Помилки", mistakes, '<path d="M12 3l10 17H2zM12 10v5M12 17.5v.5"/>'],
+  ["deaths", "Смерті", deaths, '<path d="M5 11a7 7 0 1 1 14 0c0 3-2 4-2 6H7c0-2-2-3-2-6zM9 17v4h6v-4"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/>'],
   ["heroes", "Герої", heroes, '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8"/>'],
   ["matchups", "Проти кого", matchups, '<path d="M4 4l11 11M20 4L9 15M13 17l4-4M7 13l4 4M15 15l5 5M9 15l-5 5"/>'],
   ["habits", "Коли грати", habits, '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>'],
@@ -126,7 +127,7 @@ async function load(accountId) {
   syncNav();
   try {
     D = await invoke("load", { accountId, limit: +$("#limit").value });
-    Object.assign(state, { result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null });
+    Object.assign(state, { result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null, phase: "all", killer: "" });
     tab = "overview";
     lastLoad = Date.now();
     remember(accountId, String(D.profile.name || accountId));
@@ -226,7 +227,7 @@ $("#nav").insertAdjacentHTML("beforeend", TABS.map(([id, name, , art], i) =>
 document.addEventListener("click", e => {
   if (!e.target.closest("#search,#change")) closeSearch();
   if (e.target.closest("summary")) return;
-  const el = e.target.closest("button,[data-times]");
+  const el = e.target.closest("button,[data-times],[data-at]");
   if (!el) return;
   const d = el.dataset;
   if (el.closest("#toast")) $("#toast").hidden = true;
@@ -237,6 +238,7 @@ document.addEventListener("click", e => {
   }
   else if (d.tab) go(d.tab);
   else if (d.goal) { setGoal(d.goal); tab = "overview"; render(); $("#scroll").scrollTop = 0; }
+  else if (d.killer) { state.killer = state.killer === d.killer ? "" : d.killer; const top = $("#scroll").scrollTop; render(false); animateView(); $("#scroll").scrollTop = top; }
   else if (d.ungoal !== undefined) { setGoal(null); render(); }
   else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
   else if (d.hero) {
@@ -270,6 +272,7 @@ document.addEventListener("change", e => {
   if (!key) return;
   state[key] = e.target.value;
   state.shown = 60;
+  state.killer = "";
   render(false);
 });
 
