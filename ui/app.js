@@ -26,13 +26,19 @@ function syncNav() {
   if (on) $("#ink").style.transform = `translateY(${on.offsetTop}px)`;
 }
 
-function intro(loading = false) {
+function intro() {
   const cards = [["too_many_deaths", -13, 22], ["clean", 0, 0], ["costly_death", 13, 22]]
-    .map(([code, r, y], i) => `<div style="--r:${r}deg;--y:${y}px;--d:${i * 140}ms;display:contents">${tarot(code).replace('class="tarot ', `style="--r:${r}deg;--y:${y}px;--d:${i * 140}ms" class="tarot `)}</div>`).join("");
-  return `<div class="intro"><div class="fan ${loading ? "shuffle" : ""}">${cards}</div>
-    <h1>${loading ? "Тасую колоду…" : "Карти долі твоїх матчів"}</h1>
-    <p>${loading ? "Перший аналіз триває довше, далі матчі беруться з кешу." : "Назви себе, і карти розкажуть, де ти програєш."}</p>
-    ${loading ? `<div class="loadbar"><i id="loadfill"></i></div><div id="loadtext" role="status"></div>` : ""}</div>`;
+    .map(([code, r, y], i) => tarot(code).replace('class="tarot ', `style="--r:${r}deg;--y:${y}px;--d:${i * 140}ms" class="tarot `)).join("");
+  return `<div class="intro"><div class="fan">${cards}</div>
+    <h1>Карти долі твоїх матчів</h1>
+    <p>Назви себе, і карти розкажуть, де ти програєш.</p></div>`;
+}
+
+/* яка карта випадає у фіналі завантаження: помилка, що коштує найбільше перемог */
+function fate() {
+  const r = costliest();
+  return r ? { code: r.code, title: r.title, note: `було у ${r.count} з ${D.totals.games} ${plural(D.totals.games, "матчу", "матчів", "матчів")}` }
+    : { code: "clean", title: "Повторюваних помилок не знайдено", note: "" };
 }
 
 /* повне перемальовування поточної вкладки */
@@ -45,6 +51,7 @@ function render(animate = true) {
   document.body.classList.toggle("empty-state", !D);
   syncNav();
   if (animate) animateView();
+  if (animate) Motion.at(".focus.done .tarot", { count: 36, far: 210 }, 700);
 }
 
 function go(name) {
@@ -54,6 +61,7 @@ function go(name) {
   document.body.dataset.dir = at(name) < at(tab) ? "up" : "down";
   tab = name;
   closeSearch();
+  Motion.sweep();
   render(!restore);
   if (restore) animateView();
   $("#scroll").scrollTop = restore;
@@ -85,6 +93,7 @@ async function openMatch(id, from) {
     animateView();
     Chrono.draw(m);
     fillNames(m);
+    Motion.match(m);
   });
 }
 
@@ -132,7 +141,8 @@ async function load(accountId, peek = false) {
   M = null;
   const previous = D;
   D = null;
-  $("#main").innerHTML = intro(true);
+  Loader.start();
+  $("#main").innerHTML = "";
   document.body.classList.remove("empty-state");
   document.body.classList.add("loading");
   syncNav();
@@ -147,9 +157,12 @@ async function load(accountId, peek = false) {
     $("#home").hidden = !home || home === accountId;
     $("#scroll").scrollTop = 0;
     showProfile();
-    render();
+    render(false);
+    // коли фінальна карта зникає, огляд з'являється вже з анімацією
+    Loader.finish(fate()).then(() => { if (D && !M && tab === "overview") render(); });
     status(`Проаналізовано ${D.totals.games} з ${D.available} матчів у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`);
   } catch (e) {
+    Loader.stop();
     D = previous;
     account = before;
     render();
@@ -262,7 +275,7 @@ document.addEventListener("click", e => {
     Chrono.highlight([+d.at]);
   }
   else if (d.tab) go(d.tab);
-  else if (d.goal) { setGoal(d.goal); tab = "overview"; render(); $("#scroll").scrollTop = 0; toast("Ціль обрано. Рахую матчі, зіграні після цього."); }
+  else if (d.goal) { Motion.burst(e.clientX, e.clientY, { count: 30, far: 170 }); setGoal(d.goal); tab = "overview"; render(); $("#scroll").scrollTop = 0; toast("Ціль обрано. Рахую матчі, зіграні після цього."); }
   else if (d.killer) { state.killer = state.killer === d.killer ? "" : d.killer; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
   else if (d.ungoal !== undefined) { setGoal(null); render(); }
   else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
@@ -327,6 +340,7 @@ document.addEventListener("input", e => {
 });
 
 document.addEventListener("keydown", e => {
+  if (Loader.skip()) { e.preventDefault(); return; }
   if (e.ctrlKey && e.code === "KeyK") { e.preventDefault(); openSearch(); return; }
   if (e.key === "F5") { e.preventDefault(); refresh(true); return; }
   if (e.key === "Escape") { if ($("#search").classList.contains("open")) closeSearch(); else if (M) go(origin); return; }
@@ -366,9 +380,7 @@ addEventListener("resize", () => {
 });
 
 listen("progress", ({ payload: p }) => {
-  if (!busy || !$("#loadtext")) return;
-  $("#loadtext").textContent = p.total ? `${p.text} ${p.done} з ${p.total}` : p.text;
-  $("#loadfill").style.setProperty("--p", p.total ? Math.max(4, p.done / p.total * 100) + "%" : "4%");
+  if (busy) Loader.progress(p);
 });
 
 render();

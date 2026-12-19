@@ -256,10 +256,6 @@ tr.me{background:#d8b25e22}
 .intro p{color:var(--soft);margin:6px 0 0}
 .fan{display:flex;justify-content:center;height:min(340px,42vh);align-items:center;--tw:min(168px,21vh);margin-bottom:16px}
 .fan .tarot{margin:0 -14px;transform-origin:50% 130%;animation:deal 1s var(--ease) var(--d) both}
-.fan.shuffle .tarot{animation:shuffle 1.5s var(--ease) var(--d) infinite}
-.loadbar{width:min(520px,80%);height:8px;margin-top:20px;border-radius:4px;background:#050b0a;border:1px solid var(--gold-dim);overflow:hidden}
-.loadbar i{display:block;height:100%;width:var(--p,4%);background:linear-gradient(90deg,var(--gold-dim),var(--gold-hi));box-shadow:0 0 16px var(--gold);transition:width .4s var(--ease)}
-#loadtext{font:500 18px var(--num);margin-top:10px}
 .view{animation:view .45s var(--ease)}
 .none-found{text-align:center;color:var(--soft);padding:24px}
 #tip{position:fixed;z-index:70;pointer-events:none;max-width:280px;background:#050b0af5;border:1px solid var(--gold);border-radius:6px;box-shadow:0 8px 24px #000c;padding:8px 12px;font-size:13px;white-space:pre-line;animation:pop .15s var(--ease)}
@@ -280,7 +276,6 @@ tr.me{background:#d8b25e22}
 @keyframes pulse{50%{box-shadow:0 0 0 7px #d8b25e00}0%,100%{box-shadow:0 0 0 0 #d8b25eaa}}
 @keyframes shine{from{background-position:150% 0}to{background-position:-100% 0}}
 @keyframes deal{from{opacity:0;transform:translateY(120px) rotate(0)}to{transform:rotate(var(--r)) translateY(var(--y))}}
-@keyframes shuffle{0%,100%{transform:rotate(var(--r)) translateY(var(--y))}40%{transform:rotate(0) translate(calc(var(--r)*-6),-34px)}70%{transform:rotate(calc(var(--r)*-1)) translateY(var(--y))}}
 
 @media (max-width:1100px){
   .c3,.c4,.c5{grid-column:span 6}.c7,.c8{grid-column:span 12}
