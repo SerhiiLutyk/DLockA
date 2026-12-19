@@ -2,7 +2,7 @@
 /* Екрани. Дані й тексти аналізу приходять з Rust без змін. */
 
 const LEVELS = ["", "дрібниця", "важливо", "критично"];
-const state = { trend: "winrate", result: "all", hero: "", mistake: "", sort: "new", shown: 60, phase: "all", killer: "", heroSel: null, matchup: "lane_enemies", order: "games", current: null };
+const state = { trend: "winrate", result: "all", hero: "", mistake: "", sort: "new", shown: 60, phase: "all", killer: "", heroSel: null, matchup: "lane_enemies", order: "games", current: null, boardSort: "score", people: "all", psort: "games", pname: "", person: null };
 
 const timesIn = (text, duration) => [...String(text).matchAll(/(\d{1,3}):([0-5]\d)/g)]
   .map(q => +q[1] * 60 + +q[2]).filter(t => t <= duration);
@@ -186,7 +186,7 @@ function matchups() {
   const ranked = [...solid].sort((a, b) => a.winrate - b.winrate);
   const [hard, easy] = state.matchup.includes("enemies") ? ["Найважче проти", "Найлегше проти"] : ["Найгірше разом з", "Найкраще разом з"];
   const summary = ranked.length > 1 ? `<p class="summary">${hard}: <b class="l">${esc(ranked[0].name)}</b> (${ranked[0].wins} з ${ranked[0].games}). ${easy}: <b class="w">${esc(ranked.at(-1).name)}</b> (${ranked.at(-1).wins} з ${ranked.at(-1).games}).</p>` : "";
-  return `${summary}<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"], ["mates", "Гравці"]])}
+  return `${summary}<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"]])}
       ${seg("order", [["games", "Найчастіші"], ["best", "Найкращі"], ["worst", "Найгірші"]])}
       <span class="count">${state.order === "games" ? "" : "лише від 3 матчів"}</span></div>
     <section class="panel">${rows.slice(0, 24).map((r, i) => barRow(r, i)).join("") || `<p class="none-found">Замало матчів.</p>`}</section>`;
@@ -236,11 +236,6 @@ function matchView(m) {
   const { mine, team } = findings(m);
   const main = mine[0] || team[0];
   const order = around(m.match_id), at = order.findIndex(q => q.match_id === m.match_id);
-  const max = key => Math.max(...m.board.map(r => r[key]), 1);
-  const top = { souls: max("souls"), damage: max("damage"), obj_damage: max("obj_damage"), healing: max("healing") };
-  const cell = (r, key) => `<td class="barcell" style="--w:${r[key] / top[key] * 100}%">${num(r[key])}</td>`;
-  const board = ally => table([ally ? "твоя команда" : "вороги", "K/D/A", "душі", "урон", "об'єкти", "лікування"],
-    m.board.filter(r => r.ally === ally).map(r => `<tr class="${r.me ? "me" : ""}"><td>${medal(r.hero)}${esc(r.hero)}${r.me ? " (ти)" : ""}</td><td>${r.kills}/${r.deaths}/${r.assists}</td>${cell(r, "souls")}${cell(r, "damage")}${cell(r, "obj_damage")}${cell(r, "healing")}</tr>`));
   const step = (offset, label, key) => `<button class="btn ghost" data-match="${order[at + offset]?.match_id}" ${order[at + offset] ? "" : "disabled"} data-tip="клавіша ${key}">${label}</button>`;
 
   return `<div class="matchbar"><button class="btn ghost" data-back data-tip="Esc">← ${TABS.find(t => t[0] === origin)[1]}</button>
@@ -265,7 +260,7 @@ function matchView(m) {
       ${panel("c6", "Помилки команди", `<div class="cards">${team.map(mistakeCard).join("") || `<p class="none-found">Помітних провалів не знайдено.</p>`}</div>`)}
     </div>
     ${matchDeaths(m)}
-    <div class="grid" id="sec-teams">${panel("c12", "Команди", board(true) + "<div style='height:14px'></div>" + board(false))}</div>
+    ${teamsBlock(m)}
     <div class="grid" id="sec-build">
       ${panel("c7", "Твої покупки по порядку", `<div class="items">${m.build.map((b, i) => `<div class="item ${b.sold ? "sold" : ""}" style="${delay(i, 30)}" ${b.sold ? `data-tip="продано на ${time(b.sold)}"` : ""}>${itemIcon(b.name)}<span>${esc(b.name)}<small>${time(b.t)} · T${b.tier}</small></span></div>`).join("")}</div>`)}
       ${panel("c5", "Твої душі", lineChart(m.timeline.map(q => [q.t, q.me]), { xfmt: time, width: 440 }))}

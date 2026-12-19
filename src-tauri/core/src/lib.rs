@@ -317,7 +317,17 @@ impl Api {
 
         let mut ids = vec![account_id];
         ids.extend(data["mates"].as_array().into_iter().flatten().filter_map(|r| r["name"].as_i64()));
+        ids.extend(data["people"].as_array().into_iter().flatten().filter_map(|r| r["account_id"].as_i64()));
+        ids.sort_unstable();
+        ids.dedup();
         let names = self.names(&ids).await;
+        if let Some(people) = data["people"].as_array_mut() {
+            for r in people {
+                if let Some(id) = r["account_id"].as_i64() {
+                    r["name"] = json!(names.get(&id));
+                }
+            }
+        }
         if let Some(mates) = data["mates"].as_array_mut() {
             for r in mates {
                 if let Some(id) = r["name"].as_i64() {

@@ -36,24 +36,39 @@ async fn find(state: State<'_, AppState>, text: String) -> Result<Vec<Value>, St
 }
 
 #[tauri::command]
-async fn load(app: AppHandle, state: State<'_, AppState>, account_id: i64, limit: usize) -> Result<Value, String> {
+async fn load(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account_id: i64,
+    limit: usize,
+    remember: Option<bool>,
+) -> Result<Value, String> {
     let _busy = state.loading.try_lock().map_err(|_| "Завантаження вже триває".to_string())?;
     let progress = move |text: &str, done: usize, total: usize| {
         let _ = app.emit("progress", json!({"text": text, "done": done, "total": total}));
     };
     let loaded = state.api.load(account_id, limit, local_hour, &progress).await?;
     *state.matches.lock().map_err(|e| e.to_string())? = loaded.matches;
-    let _ = std::fs::create_dir_all(&state.api.dir);
-    let _ = std::fs::write(
-        state.api.dir.join("settings.json"),
-        json!({"account_id": account_id, "limit": limit}).to_string(),
-    );
+    // перегляд чужого профілю не змінює, хто відкривається при запуску
+    if remember != Some(false) {
+        let _ = std::fs::create_dir_all(&state.api.dir);
+        let _ = std::fs::write(
+            state.api.dir.join("settings.json"),
+            json!({"account_id": account_id, "limit": limit}).to_string(),
+        );
+    }
     Ok(loaded.data)
 }
 
 #[tauri::command]
 fn get_match(state: State<'_, AppState>, match_id: i64) -> Option<Value> {
     state.matches.lock().ok()?.get(&match_id).cloned()
+}
+
+/// Ніки учасників матчу: підвантажуються, коли матч відкрито.
+#[tauri::command]
+async fn player_names(state: State<'_, AppState>, ids: Vec<i64>) -> Result<HashMap<i64, String>, String> {
+    Ok(state.api.names(&ids).await)
 }
 
 #[tauri::command]
@@ -85,7 +100,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![settings, find, load, get_match, check_update, install_update])
+        .invoke_handler(tauri::generate_handler![settings, find, load, get_match, player_names, check_update, install_update])
         .run(tauri::generate_context!())
         .expect("не вдалося запустити Deadlock Coach");
 }

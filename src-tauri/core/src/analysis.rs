@@ -98,6 +98,17 @@ pub struct Row {
     pub damage: i64,
     pub obj_damage: i64,
     pub healing: i64,
+    pub last_hits: i64,
+    pub denies: i64,
+    pub level: i64,
+    pub taken: i64,
+    pub accuracy: Option<f64>,
+    /// Душі на момент перевірки лінії (9:00).
+    pub lane_souls: i64,
+    /// 1 - MVP матчу, 2 і 3 - ключові гравці (оцінка самої гри).
+    pub mvp: Option<i64>,
+    /// Предмети, що лишились наприкінці матчу.
+    pub items: Vec<Item>,
 }
 
 #[derive(Serialize, Clone)]
@@ -445,6 +456,21 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
                 damage: int(f, "player_damage"),
                 obj_damage: int(f, "boss_damage"),
                 healing: int(f, "player_healing"),
+                last_hits: int(p, "last_hits"),
+                denies: int(p, "denies"),
+                level: int(p, "level"),
+                taken: int(f, "player_damage_taken"),
+                accuracy: {
+                    let (hit, miss) = (int(f, "shots_hit"), int(f, "shots_missed"));
+                    (hit + miss > 0).then(|| hit as f64 / (hit + miss) as f64)
+                },
+                lane_souls: int(stat_at(p, lane_t), "net_worth"),
+                mvp: p["mvp_rank"].as_i64(),
+                items: list(p, "items")
+                    .iter()
+                    .filter(|i| int(i, "sold_time_s") == 0)
+                    .filter_map(|i| items.get(&int(i, "item_id")).cloned())
+                    .collect(),
             }
         })
         .collect();
@@ -599,8 +625,98 @@ pub struct Trend {
     pub deaths: f64,
 }
 
+/// Одна зустріч з гравцем: як зіграв саме він.
+#[derive(Serialize)]
+pub struct Met {
+    pub id: i64,
+    pub ally: bool,
+    pub hero: String,
+    pub kills: i64,
+    pub deaths: i64,
+    pub assists: i64,
+}
+
+/// Гравець, який траплявся щонайменше у двох матчах.
+#[derive(Serialize)]
+pub struct Person {
+    pub account_id: i64,
+    pub name: Option<String>,
+    pub games: usize,
+    pub with_games: usize,
+    pub with_wins: usize,
+    pub vs_games: usize,
+    pub vs_wins: usize,
+    pub kills: f64,
+    pub deaths: f64,
+    pub assists: f64,
+    pub souls: f64,
+    pub damage: f64,
+    pub heroes: Vec<(String, usize)>,
+    /// від нових матчів до старих
+    pub met: Vec<Met>,
+}
+
+/// matches - від старих до нових.
+fn people(matches: &[&Match]) -> Vec<Person> {
+    let mut seen: IndexMap<i64, Vec<(&Match, &Row)>> = IndexMap::new();
+    for &m in matches.iter().rev() {
+        for r in &m.board {
+            if !r.me && r.account_id > 0 {
+                seen.entry(r.account_id).or_default().push((m, r));
+            }
+        }
+    }
+    let mut out: Vec<Person> = seen
+        .into_iter()
+        .filter(|(_, group)| group.len() >= 2)
+        .map(|(account_id, group)| {
+            let count = |ally: bool| group.iter().filter(|(_, r)| r.ally == ally).count();
+            let wins = |ally: bool| group.iter().filter(|(m, r)| r.ally == ally && m.won).count();
+            let mean = |value: fn(&Row) -> i64| avg(group.iter().map(|(_, r)| value(r) as f64));
+            let mut played: IndexMap<&str, usize> = IndexMap::new();
+            for (_, r) in &group {
+                *played.entry(r.hero.as_str()).or_default() += 1;
+            }
+            let mut heroes: Vec<(String, usize)> = played.into_iter().map(|(h, n)| (h.to_string(), n)).collect();
+            heroes.sort_by(|a, b| b.1.cmp(&a.1));
+            heroes.truncate(3);
+            Person {
+                account_id,
+                name: None,
+                games: group.len(),
+                with_games: count(true),
+                with_wins: wins(true),
+                vs_games: count(false),
+                vs_wins: wins(false),
+                kills: mean(|r| r.kills),
+                deaths: mean(|r| r.deaths),
+                assists: mean(|r| r.assists),
+                souls: mean(|r| r.souls),
+                damage: mean(|r| r.damage),
+                heroes,
+                met: group
+                    .iter()
+                    .map(|(m, r)| Met {
+                        id: m.match_id,
+                        ally: r.ally,
+                        hero: r.hero.clone(),
+                        kills: r.kills,
+                        deaths: r.deaths,
+                        assists: r.assists,
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    // стабільне сортування: при рівній кількості ігор вище ті, кого бачив нещодавно
+    out.sort_by(|a, b| b.games.cmp(&a.games));
+    out.truncate(100);
+    out
+}
+
 #[derive(Serialize)]
 pub struct Summary {
+    pub people: Vec<Person>,
     pub totals: Totals,
     pub heroes: Vec<HeroSummary>,
     pub enemies: Vec<Named<String>>,
@@ -840,6 +956,7 @@ pub fn summary(
 
     let goals = recurring.iter().take(3).cloned().collect();
     Some(Summary {
+        people: people(&all),
         totals,
         heroes,
         enemies,

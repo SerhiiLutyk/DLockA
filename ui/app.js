@@ -3,7 +3,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-let pending = null, origin = "matches", lastLoad = 0, listScroll = 0, D = null, M = null, tab = "overview", busy = false, account = null;
+let home = null, pending = null, origin = "matches", lastLoad = 0, listScroll = 0, D = null, M = null, tab = "overview", busy = false, account = null;
 
 const TABS = [
   ["overview", "Огляд", overview, '<path d="M4 8l5-1 2 13-5 1zM10 4h6v14h-6M16 7l4 2-3 11-3-1"/>'],
@@ -12,6 +12,7 @@ const TABS = [
   ["deaths", "Смерті", deaths, '<path d="M5 11a7 7 0 1 1 14 0c0 3-2 4-2 6H7c0-2-2-3-2-6zM9 17v4h6v-4"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/>'],
   ["heroes", "Герої", heroes, '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8"/>'],
   ["matchups", "Проти кого", matchups, '<path d="M4 4l11 11M20 4L9 15M13 17l4-4M7 13l4 4M15 15l5 5M9 15l-5 5"/>'],
+  ["people", "Гравці", people, '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4.500 3-7 7-7s7 2.500 7 7M16 5.200a3.500 3.500 0 0 1 0 6.600M18 13.500c2.500.800 4 3 4 6.500"/>'],
   ["habits", "Коли грати", habits, '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>'],
 ];
 
@@ -49,6 +50,8 @@ function render(animate = true) {
 function go(name) {
   if (!D) return;
   const restore = M && name === origin ? listScroll : 0;
+  const at = id => TABS.findIndex(t => t[0] === id);
+  document.body.dataset.dir = at(name) < at(tab) ? "up" : "down";
   tab = name;
   closeSearch();
   render(!restore);
@@ -81,6 +84,7 @@ async function openMatch(id, from) {
     syncNav();
     animateView();
     Chrono.draw(m);
+    fillNames(m);
   });
 }
 
@@ -110,14 +114,16 @@ function showProfile() {
   $("#profile").innerHTML = `${medal(String(name))}<div><strong>${esc(name)}</strong><small>${p.badge ? `ранг ${Math.floor(p.badge / 10)}.${p.badge % 10} · ` : ""}${num(D.totals.hours)} ${plural(Math.round(D.totals.hours), "година", "години", "годин")} у ${D.totals.games} ${plural(D.totals.games, "матчі", "матчах", "матчах")}</small></div>`;
 }
 
-async function load(accountId) {
+/* peek - заглянути в профіль іншого гравця, не роблячи його своїм */
+async function load(accountId, peek = false) {
   if (busy) {
-    pending = accountId;
+    pending = [accountId, peek];
     closeSearch();
     status("Зараз закінчу оновлення й відкрию цього гравця…");
     return;
   }
   busy = true;
+  const before = account;
   account = accountId;
   $("#go").disabled = $("#refresh").disabled = true;
   closeSearch();
@@ -131,16 +137,21 @@ async function load(accountId) {
   document.body.classList.add("loading");
   syncNav();
   try {
-    D = await invoke("load", { accountId, limit: +$("#limit").value });
-    Object.assign(state, { result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null, phase: "all", killer: "" });
+    D = await invoke("load", { accountId, limit: +$("#limit").value, remember: !peek });
+    if (!peek) home = accountId;
+    Object.assign(state, { result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null, phase: "all", killer: "", people: "all", psort: "games", pname: "", person: null });
+    learnNames(D.people || []);
     tab = "overview";
     lastLoad = Date.now();
-    remember(accountId, String(D.profile.name || accountId));
+    if (!peek) remember(accountId, String(D.profile.name || accountId));
+    $("#home").hidden = !home || home === accountId;
+    $("#scroll").scrollTop = 0;
     showProfile();
     render();
     status(`Проаналізовано ${D.totals.games} з ${D.available} матчів у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`);
   } catch (e) {
     D = previous;
+    account = before;
     render();
     status(String(e), true);
   } finally {
@@ -154,7 +165,7 @@ async function load(accountId) {
 function runPending() {
   const next = pending;
   pending = null;
-  if (next != null) load(next);
+  if (next) load(...next);
 }
 
 /* оновлення без екрана завантаження: те, що на екрані, лишається на місці */
@@ -166,9 +177,10 @@ async function refresh(manual = false) {
   button.textContent = "Оновлюю…";
   try {
     const known = new Set(D.matches.map(m => m.match_id));
-    const data = await invoke("load", { accountId: account, limit: +$("#limit").value });
+    const data = await invoke("load", { accountId: account, limit: +$("#limit").value, remember: account === home });
     const fresh = data.matches.filter(m => !known.has(m.match_id));
     D = data;
+    learnNames(D.people || []);
     lastLoad = Date.now();
     showProfile();
     if (!M && fresh.length) {
@@ -239,7 +251,7 @@ $("#nav").insertAdjacentHTML("beforeend", TABS.map(([id, name, , art], i) =>
 
 document.addEventListener("click", e => {
   if (!e.target.closest("#search,#change")) closeSearch();
-  if (e.target.closest("summary")) return;
+  if (e.target.closest("summary")) return; // картки гравців відкриваються самі
   const el = e.target.closest("button,[data-times],[data-at]");
   if (!el) return;
   const d = el.dataset;
@@ -262,7 +274,13 @@ document.addEventListener("click", e => {
     $(".heroes").scrollTop = listTop;
     $("#scroll").scrollTop = 0;
   }
-  else if (d.account) load(+d.account);
+  else if (d.account) load(+d.account, !el.closest("#pick"));
+  else if (d.person) {
+    Object.assign(state, { person: +d.person, people: "all", psort: "games", pname: "" });
+    M = null;
+    go("people");
+    $(`.person[data-id="${d.person}"]`)?.scrollIntoView({ block: "center" });
+  }
   else if (d.back !== undefined) go(origin);
   else if (d.reset !== undefined) { Object.assign(state, { result: "all", hero: "", mistake: "", shown: 60 }); render(false); }
   else if (d.allkillers !== undefined) { state.killer = ""; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
@@ -270,6 +288,11 @@ document.addEventListener("click", e => {
   else if (d.herofilter) { Object.assign(state, { hero: d.herofilter, mistake: "", result: "all", shown: 60 }); M = null; go("matches"); }
   else if (d.filter) { Object.assign(state, { mistake: d.filter, result: "all", hero: "", shown: 60 }); M = null; go("matches"); }
   else if (d.jump) $("#sec-" + d.jump)?.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
+  else if (d.set === "boardSort") {
+    state.boardSort = d.value;
+    $("#sec-teams").outerHTML = teamsBlock(M);
+    fillNames(M);
+  }
   else if (d.set) {
     state[d.set] = d.value;
     state.shown = 60;
@@ -332,6 +355,7 @@ $("#update").addEventListener("click", async e => {
 });
 $("#form").addEventListener("submit", e => { e.preventDefault(); search(); });
 $("#change").addEventListener("click", openSearch);
+$("#home").addEventListener("click", () => load(home));
 $("#refresh").addEventListener("click", () => refresh(true));
 $("#check").addEventListener("click", () => checkUpdate(true));
 

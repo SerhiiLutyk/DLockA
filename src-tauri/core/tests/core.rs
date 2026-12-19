@@ -48,6 +48,12 @@ fn matches_reference_output() {
 
     same("matches", &f["expected_matches"], &serde_json::to_value(&results).unwrap());
     let got = summary(&results, &bench, &top_items, &items, utc_hour).unwrap();
+    for p in &got.people {
+        assert!(p.games >= 2);
+        assert_eq!(p.games, p.with_games + p.vs_games);
+        assert_eq!(p.games, p.met.len());
+        assert!(p.with_wins <= p.with_games && p.vs_wins <= p.vs_games);
+    }
     same("summary", &f["expected_summary"], &serde_json::to_value(got).unwrap());
 }
 

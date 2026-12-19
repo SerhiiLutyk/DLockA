@@ -26,7 +26,7 @@ async function loadArt() {
   }
 }
 
-const picture = (src, cls, lazy = true) => src ? `<img class="${cls}" src="${esc(src)}" alt="" ${lazy ? 'loading="lazy"' : ""} draggable="false">` : "";
+const picture = (src, cls, lazy = true) => src ? `<img class="${cls}" src="${esc(src)}" alt="" ${lazy ? 'loading="lazy"' : ""} decoding="async" draggable="false">` : "";
 const heroColor = name => `--hc:${ART.heroes[name]?.color || "216 178 94"}`;
 const itemIcon = name => {
   const item = ART.items[name];

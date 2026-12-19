@@ -16,7 +16,7 @@
   <div class="rail-foot">
     <button id="update" class="badge" hidden></button>
     <button id="check" class="quiet" data-tip="Перевірити оновлення">⟳</button>
-    <span class="quiet help" tabindex="0" aria-label="Клавіші" data-tip="1–7: вкладки
+    <span class="quiet help" tabindex="0" aria-label="Клавіші" data-tip="1–8: вкладки
 Ctrl+K: інший гравець
 F5: нові матчі
 Esc: назад
@@ -31,6 +31,7 @@ Esc: назад
     <div id="profile"></div>
     <div id="status" role="status"></div>
     <div class="top-actions">
+      <button class="btn" id="home" hidden>← Мій профіль</button>
       <button class="btn ghost" id="refresh" data-tip="Завантажити нові матчі (F5)">Оновити дані</button>
       <button class="btn ghost" id="change" data-tip="Ctrl + K">Інший гравець</button>
     </div>
@@ -60,6 +61,7 @@ Esc: назад
 <script src="charts.js"></script>
 <script src="views.js"></script>
 <script src="deaths.js"></script>
+<script src="players.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
