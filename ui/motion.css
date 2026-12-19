@@ -125,6 +125,14 @@
 .herofx{position:absolute;z-index:0;inset:0;width:100%;height:100%;pointer-events:none}
 .poster>.poster-body{position:relative;z-index:1;text-shadow:0 1px 3px #000,0 0 12px #000c}
 .poster{cursor:pointer}
+/* коли 3D-герой готовий, плаский арт поступається місцем */
+.poster.has3d>.poster-art{animation:none;opacity:0;transition:opacity .45s}
+.poster.has3d>.poster-bg{opacity:.5;transition:opacity .6s}
+/* ефекти за цифрами трохи приглушені, щоб текст читався і у вузькому вікні */
+.poster.has3d>.poster-body{background:linear-gradient(90deg,#060c0bb3,#060c0b73 55%,#060c0b00)}
+.herofx-label{position:absolute;z-index:2;right:14px;bottom:12px;display:flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;border:1px solid #f4d99a55;border-radius:30px;background:#050b0ab8;color:#f4d99a;font:600 12px var(--num);letter-spacing:.08em;text-transform:uppercase;pointer-events:none;animation:m-up .5s var(--ease) .5s backwards}
+.herofx-label:not(:has(img)){padding-left:12px}
+.herofx-label img{width:24px;height:24px;object-fit:contain;filter:brightness(1.4)}
 
 /* дрібні переходи */
 #tip:not([hidden]){animation:m-tip .18s var(--ease)}

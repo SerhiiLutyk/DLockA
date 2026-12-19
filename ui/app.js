@@ -60,7 +60,7 @@ function render(animate = true) {
   syncNav();
   if (animate) animateView();
   if (animate) Motion.at(".focus.done .tarot", { count: 36, far: 210 }, 700);
-  if (animate && D && tab === "heroes") HeroFx.enter($("#main .poster")?.dataset.hero);
+  if (animate && D && tab === "heroes") window.HeroFx?.enter($("#main .poster")?.dataset.hero);
 }
 
 function go(name) {
@@ -103,7 +103,7 @@ async function openMatch(id, from) {
     Chrono.draw(m);
     fillNames(m);
     Motion.match(m);
-    HeroFx.enter(m.hero);
+    window.HeroFx?.enter(m.hero);
   });
 }
 
@@ -299,7 +299,7 @@ document.addEventListener("click", e => {
     animateView();
     $(".heroes").scrollTop = listTop;
     $("#scroll").scrollTop = 0;
-    HeroFx.enter($("#main .poster")?.dataset.hero);
+    window.HeroFx?.enter($("#main .poster")?.dataset.hero);
   }
   else if (d.copy) {
     navigator.clipboard.writeText(d.copy).then(() => toast("Скопійовано: " + d.copy), () => toast("Не вдалося скопіювати. Виділи текст і натисни Ctrl+C."));

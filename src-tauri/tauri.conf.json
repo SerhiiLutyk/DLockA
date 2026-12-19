@@ -10,7 +10,7 @@
       { "title": "Deadlock Coach", "width": 1280, "height": 840, "minWidth": 900, "minHeight": 620, "backgroundColor": "#171812" }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://assets-bucket.deadlock-api.com; connect-src 'self' ipc: http://ipc.localhost https://api.deadlock-api.com",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://assets-bucket.deadlock-api.com; connect-src 'self' blob: ipc: http://ipc.localhost https://api.deadlock-api.com https://assets-bucket.deadlock-api.com",
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
