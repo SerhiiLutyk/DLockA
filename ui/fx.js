@@ -16,7 +16,8 @@ function medal(name) {
   const words = String(name).replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2);
   const hue = [...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-  return `<span class="medal" style="--h:${hue}" aria-hidden="true">${esc(letters)}</span>`;
+  const art = typeof ART === "undefined" ? null : ART.heroes[name];
+  return `<span class="medal" style="--h:${hue}" aria-hidden="true">${esc(letters)}${art ? picture(art.small, "") : ""}</span>`;
 }
 
 /* лічильник: <b data-count="55" data-suffix="%"> */

@@ -52,17 +52,31 @@ function go(name) {
   $("#scroll").scrollTop = 0;
 }
 
-async function openMatch(id) {
+/* портрет із картки списку перелітає в афішу матчу */
+function morph(from, draw) {
+  if (!from || !document.startViewTransition || calm.matches || document.hidden) return draw();
+  from.style.viewTransitionName = "hero";
+  document.startViewTransition(() => {
+    from.style.viewTransitionName = "";
+    draw();
+    const to = $("#main .poster-art");
+    if (to) to.style.viewTransitionName = "hero";
+  }).finished.finally(() => { const to = $("#main .poster-art"); if (to) to.style.viewTransitionName = ""; });
+}
+
+async function openMatch(id, from) {
   const m = await invoke("get_match", { matchId: id });
   if (!m) return;
   Chrono.stop();
   M = m;
   tab = "matches";
-  $("#main").innerHTML = `<div class="view">${matchView(m)}</div>`;
-  $("#scroll").scrollTop = 0;
-  syncNav();
-  animateView();
-  Chrono.draw(m);
+  morph(from, () => {
+    $("#main").innerHTML = `<div class="${from ? "" : "view"}">${matchView(m)}</div>`;
+    $("#scroll").scrollTop = 0;
+    syncNav();
+    animateView();
+    Chrono.draw(m);
+  });
 }
 
 function status(text, error = false) {
@@ -160,7 +174,7 @@ document.addEventListener("click", e => {
     Chrono.highlight([+d.at]);
   }
   else if (d.tab) go(d.tab);
-  else if (d.match) openMatch(+d.match);
+  else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
   else if (d.hero) {
     const listTop = $(".heroes").scrollTop;
     state.heroSel = +d.hero;
@@ -238,6 +252,7 @@ listen("progress", ({ payload: p }) => {
 });
 
 render();
+loadArt().then(ok => { if (ok && D && !busy) { showProfile(); if (M) openMatch(M.match_id); else render(false); animateView(); } });
 invoke("settings").then(s => {
   $("#version").textContent = "v" + s.version;
   if (s.account_id) {
