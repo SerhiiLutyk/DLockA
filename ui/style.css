@@ -340,3 +340,24 @@ td .slot{width:26px;height:26px;vertical-align:middle;margin-right:8px}
   .ticket{grid-template-columns:64px minmax(110px,1.2fr) 100px 70px minmax(90px,1fr) 12px}
   .poster-body{max-width:80%}.poster-art{right:-6%;opacity:.8}.poster-name img{height:56px}
 }
+
+/* ---------- зручність ---------- */
+.focus{display:flex;gap:24px;align-items:center;border-color:var(--gold-dim);padding:22px 24px}
+.focus h1{font-size:34px;margin:2px 0 6px}
+.focus p{margin:0 0 8px}.focus .advice{font-size:18px;font-weight:500}
+.focus .over{font:500 12px var(--num);letter-spacing:.24em;text-transform:uppercase;color:var(--gold)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.tag{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;color:var(--gold)}
+.tag>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--bone)}
+.tag .ico{width:18px;height:18px;flex:none}.tag.s3{color:var(--danger)}.tag.clean{color:var(--win)}
+.tag em{font-style:normal;color:var(--soft);font-size:12px}
+.poster.won,.poster.lost,.poster.won .poster-body,.poster.lost .poster-body{min-height:240px}
+.poster.won .poster-name img,.poster.lost .poster-name img{height:54px}
+details summary{cursor:pointer;color:var(--gold);font-size:13px;margin-top:6px}
+#search-help{max-width:760px;margin:6px auto 0;text-align:center;font-size:12px;color:var(--soft)}
+@media (max-width:1100px){
+  .matchbar .jump{display:inline-flex}.matchbar .jump button{padding:4px 8px;font-size:12px}
+  .matchbar>.mute{display:none}
+  .ticket{grid-template-columns:64px minmax(110px,1fr) 100px 60px minmax(150px,1.2fr) 10px;gap:10px}
+}
+@media (max-width:1100px){.grid>.ringbox{grid-column:span 12}}

@@ -3,15 +3,15 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-let D = null, M = null, tab = "overview", busy = false, account = null;
+let listScroll = 0, D = null, M = null, tab = "overview", busy = false, account = null;
 
 const TABS = [
-  ["overview", "Розклад", overview, '<path d="M4 8l5-1 2 13-5 1zM10 4h6v14h-6M16 7l4 2-3 11-3-1"/>'],
+  ["overview", "Огляд", overview, '<path d="M4 8l5-1 2 13-5 1zM10 4h6v14h-6M16 7l4 2-3 11-3-1"/>'],
   ["matches", "Матчі", matches, '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="10" cy="18" r="1.6"/>'],
   ["mistakes", "Помилки", mistakes, '<path d="M12 3l10 17H2zM12 10v5M12 17.5v.5"/>'],
   ["heroes", "Герої", heroes, '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8"/>'],
-  ["matchups", "Матчапи", matchups, '<path d="M4 4l11 11M20 4L9 15M13 17l4-4M7 13l4 4M15 15l5 5M9 15l-5 5"/>'],
-  ["habits", "Тільт і час", habits, '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>'],
+  ["matchups", "Проти кого", matchups, '<path d="M4 4l11 11M20 4L9 15M13 17l4-4M7 13l4 4M15 15l5 5M9 15l-5 5"/>'],
+  ["habits", "Коли грати", habits, '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>'],
 ];
 
 function syncNav() {
@@ -46,10 +46,13 @@ function render(animate = true) {
 
 function go(name) {
   if (!D) return;
+  if (tab === "matches" && !M) listScroll = $("#scroll").scrollTop;
+  const restore = M && name === "matches" ? listScroll : 0;
   tab = name;
   closeSearch();
-  render();
-  $("#scroll").scrollTop = 0;
+  render(!restore);
+  if (restore) animateView();
+  $("#scroll").scrollTop = restore;
 }
 
 /* портрет із картки списку перелітає в афішу матчу */
@@ -67,6 +70,7 @@ function morph(from, draw) {
 async function openMatch(id, from) {
   const m = await invoke("get_match", { matchId: id });
   if (!m) return;
+  if (tab === "matches" && !M) listScroll = $("#scroll").scrollTop;
   Chrono.stop();
   M = m;
   tab = "matches";
@@ -86,7 +90,18 @@ function status(text, error = false) {
   }
 }
 
-const openSearch = () => { $("#search").classList.add("open"); setTimeout(() => $("#who").select(), 60); };
+const PLAYERS = "deadlock-coach-players";
+function recent() {
+  try { return JSON.parse(localStorage.getItem(PLAYERS)) || []; } catch { return []; }
+}
+function remember(id, name) {
+  localStorage.setItem(PLAYERS, JSON.stringify([{ id, name }, ...recent().filter(p => p.id !== id)].slice(0, 5)));
+}
+function showRecent() {
+  $("#pick").innerHTML = recent().filter(p => p.id !== account)
+    .map(p => `<button class="btn ghost" data-account="${p.id}">${esc(p.name)}</button>`).join("");
+}
+const openSearch = () => { $("#search").classList.add("open"); showRecent(); setTimeout(() => $("#who").select(), 60); };
 const closeSearch = () => { $("#search").classList.remove("open"); $("#pick").innerHTML = ""; };
 
 function showProfile() {
@@ -113,6 +128,7 @@ async function load(accountId) {
     D = await invoke("load", { accountId, limit: +$("#limit").value });
     Object.assign(state, { result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null });
     tab = "overview";
+    remember(accountId, String(D.profile.name || accountId));
     showProfile();
     render();
     status(`Проаналізовано ${D.totals.games} з ${D.available} матчів у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`);
@@ -165,6 +181,7 @@ $("#nav").insertAdjacentHTML("beforeend", TABS.map(([id, name, , art], i) =>
 
 document.addEventListener("click", e => {
   if (!e.target.closest("#search,#change")) closeSearch();
+  if (e.target.closest("summary")) return;
   const el = e.target.closest("button,[data-times]");
   if (!el) return;
   const d = el.dataset;
@@ -186,7 +203,8 @@ document.addEventListener("click", e => {
   else if (d.account) load(+d.account);
   else if (d.back !== undefined) go("matches");
   else if (d.more !== undefined) { state.shown += 60; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
-  else if (d.filter) { Object.assign(state, { mistake: d.filter, result: "all", hero: "", shown: 60 }); go("matches"); }
+  else if (d.herofilter) { Object.assign(state, { hero: d.herofilter, mistake: "", result: "all", shown: 60 }); listScroll = 0; go("matches"); }
+  else if (d.filter) { Object.assign(state, { mistake: d.filter, result: "all", hero: "", shown: 60 }); listScroll = 0; M = null; go("matches"); }
   else if (d.jump) $("#sec-" + d.jump).scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
   else if (d.set) {
     state[d.set] = d.value;
@@ -252,6 +270,7 @@ listen("progress", ({ payload: p }) => {
 });
 
 render();
+showRecent();
 loadArt().then(ok => { if (ok && D && !busy) { showProfile(); if (M) openMatch(M.match_id); else render(false); animateView(); } });
 invoke("settings").then(s => {
   $("#version").textContent = "v" + s.version;
