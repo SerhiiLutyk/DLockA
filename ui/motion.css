@@ -120,7 +120,7 @@
 @keyframes m-turn{from{transform:rotateY(180deg)}}
 @keyframes m-toast{from{opacity:0;transform:translateY(60px) scale(.9)}}
 
-/* фірмовий ефект героя */
+/* 3D-герой і ролик здібності на афіші */
 /* сцена лежить над затемненням афіші, але під її текстом */
 .herofx{position:absolute;z-index:0;inset:0;width:100%;height:100%;pointer-events:none}
 /* низ кадру м'яко тане, тож обрізаний по коліна герой виглядає великим планом, а не зрізаним */
@@ -130,11 +130,18 @@ canvas.herofx{-webkit-mask-image:linear-gradient(to top,transparent 0,#000 24%);
 /* коли 3D-герой готовий, плаский арт поступається місцем */
 .poster.has3d>.poster-art{animation:none;opacity:0;transition:opacity .45s}
 .poster.has3d>.poster-bg{opacity:.22;transition:opacity .6s}
-/* ефекти за цифрами трохи приглушені, щоб текст читався і у вузькому вікні */
-.poster.has3d>.poster-body{background:linear-gradient(90deg,#060c0bb3,#060c0b73 55%,#060c0b00)}
-.herofx-label{position:absolute;z-index:2;right:14px;bottom:12px;display:flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;border:1px solid #f4d99a55;border-radius:30px;background:#050b0ab8;color:#f4d99a;font:600 12px var(--num);letter-spacing:.08em;text-transform:uppercase;pointer-events:none;animation:m-up .5s var(--ease) .5s backwards}
-.herofx-label:not(:has(img)){padding-left:12px}
-.herofx-label img{width:24px;height:24px;object-fit:contain;filter:brightness(1.4)}
+/* за цифрами темніше, щоб текст читався і поверх ролика, і у вузькому вікні */
+.poster.clip-on>.poster-body,.poster.has3d>.poster-body{background:linear-gradient(90deg,#060c0bb3,#060c0b73 55%,#060c0b00)}
+/* ролик здібності: праворуч на всю висоту, лівий край розчиняється в афіші */
+.poster>.clip{position:absolute;z-index:0;top:0;right:0;height:100%;aspect-ratio:16/9;max-width:72%;object-fit:cover;opacity:0;pointer-events:none;transition:opacity .5s ease;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%);mask-image:linear-gradient(90deg,transparent,#000 24%)}
+.poster.clip-on>.clip{opacity:1}
+.poster>.herofx{transition:opacity .4s}
+.poster.clip-on>.herofx,.poster.clip-on>.poster-art{opacity:0;animation:none;transition:opacity .4s}
+.poster.clip-on>.poster-bg{opacity:.22}
+.clip-tag{position:absolute;z-index:2;right:14px;bottom:12px;display:flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;border:1px solid #f4d99a55;border-radius:30px;background:#050b0ab8;color:#f4d99a;font:600 12px var(--num);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;animation:m-up .5s var(--ease) .2s backwards;transition:border-color .2s,background .2s}
+.clip-tag:hover,.clip-tag:focus-visible{border-color:#f4d99a;background:#12201ce6}
+.clip-tag:not(:has(img)){padding-left:12px}
+.clip-tag img{width:24px;height:24px;object-fit:contain;filter:brightness(1.4)}
 
 /* дрібні переходи */
 #tip:not([hidden]){animation:m-tip .18s var(--ease)}

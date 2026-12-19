@@ -1,18 +1,15 @@
-/* Афіша з живим героєм великим планом: модель і анімація з самої гри (deadlock-api.com), кіношне світло та постановка під здібність.
-   Малювання йде лише кілька секунд (і поки курсор над афішею), потім лишається останній кадр.
-   Без мережі чи WebGL на афіші залишається звичайний арт. */
+/* Афіша героя: спершу ролик здібності з гри (clips.js), далі жива 3D-модель великим планом - з її власною анімацією.
+   Модель і ролики - з deadlock-api.com. Малювання йде лише кілька секунд (і поки курсор над афішею),
+   потім лишається останній кадр. Без мережі чи WebGL на афіші залишається звичайний арт. */
 
-import { THREE, makeKit, makeBloom, P, out, show, lerp, hash } from "./vfx.js";
+import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
-import { RECIPES, CAST } from "./recipes.js";
+import { mountClip, rolling, dropClip } from "./clips.js";
 
-const LENGTH = 6;           // скільки триває постановка, с
+const LENGTH = 6;           // скільки модель рухається після появи, с
 const KEEP_MODELS = 4;      // скільки моделей тримати в пам'яті
 const FOV = 24;
-
-/* де в героя дуло, якщо в моделі немає власної точки: зсув від кисті в одиницях постановки */
-const MUZZLE = { "Vindicta": [-30, 5] };
 
 /* деякі моделі стоять у файлі боком чи спиною до глядача */
 const YAW = {
@@ -25,7 +22,12 @@ const SHOT = { "Mo & Krill": .9, "Rat King": .82, "Baba": .82, "Solomon": .9, "A
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const models = new Map();
-let renderer = null, bloom = null, broken = false, session = null, ticket = 0;
+let renderer = null, broken = false, session = null, ticket = 0;
+
+const clamp01 = v => Math.min(1, Math.max(0, v));
+const P = (t, a, b) => clamp01((t - a) / (b - a));
+const out = k => 1 - (1 - k) ** 3;
+const lerp = (a, b, k) => a + (b - a) * k;
 
 function getRenderer() {
   if (!renderer && !broken) {
@@ -33,7 +35,6 @@ function getRenderer() {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
       renderer.domElement.className = "herofx";
-      bloom = makeBloom();
     } catch {
       broken = true;
     }
@@ -41,20 +42,16 @@ function getRenderer() {
   return renderer;
 }
 
-/* зміни вигляду всієї моделі (тінь, камінь, невидимість) йдуть через спільні параметри шейдера */
+/* матеріали гри без карт металу виходять темними; плюс тонкий кольоровий контур по краю */
 function patch(material, uniforms) {
   if (material.metalness !== undefined && !material.metalnessMap) material.metalness = 0;
   material.roughness = Math.max(material.roughness ?? .7, .55);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.fragmentShader = "uniform float uDark, uGray, uGhost, uTint, uRimAmt; uniform vec3 uTintColor, uRim;\n" + shader.fragmentShader
-      .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-        if (uGhost > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < uGhost) discard;`)
+    shader.fragmentShader = "uniform vec3 uRim;\n" + shader.fragmentShader
       .replace("#include <dithering_fragment>", `#include <dithering_fragment>
         float rimF = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.4) * (0.35 + 0.65 * smoothstep(0.15, 0.85, abs(normal.x) + max(normal.y, 0.0) * 0.6));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))) * 0.95 + 0.04, uGray);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, uTintColor, uTint);
-        gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - uDark) + uRim * rimF * uRimAmt;`);
+        gl_FragColor.rgb += uRim * rimF * 0.5;`);
   };
   material.customProgramCacheKey = () => "hero";
   material.needsUpdate = true;
@@ -73,7 +70,7 @@ function loadModel(url) {
   if (entry) { models.delete(url); models.set(url, entry); return entry.ready; }
   entry = {};
   entry.ready = loader.loadAsync(url).then(gltf => {
-    const uniforms = { uDark: { value: 0 }, uGray: { value: 0 }, uGhost: { value: 0 }, uTint: { value: 0 }, uRimAmt: { value: .5 }, uTintColor: { value: new THREE.Color() }, uRim: { value: new THREE.Color() } };
+    const uniforms = { uRim: { value: new THREE.Color() } };
     const bones = {};
     gltf.scene.traverse(node => {
       if (node.isBone) bones[node.name] = node;
@@ -121,17 +118,6 @@ function measure(entry, holder, mixer) {
   return entry.box;
 }
 
-function chip(box, ability) {
-  box.querySelector(".herofx-label")?.remove();
-  const label = document.createElement("div");
-  label.className = "herofx-label";
-  const icon = ability.split(" · ").map(n => ART.items[n]?.img).find(Boolean);
-  if (icon) { const img = document.createElement("img"); img.src = icon; img.alt = ""; label.append(img); }
-  label.append(ability);
-  box.append(label);
-  return label;
-}
-
 function stop() {
   if (!session) return;
   const s = session;
@@ -140,15 +126,12 @@ function stop() {
   s.observer.disconnect();
   s.mixer?.stopAllAction();
   s.mixer?.uncacheRoot(s.entry.gltf.scene);
-  s.kit?.dispose();
   s.holder.remove(s.entry.gltf.scene);
   renderer.domElement.remove();
   s.box.classList.remove("has3d");
-  s.box.querySelector(".herofx-label")?.remove();
 }
 
 function build(box, name, entry) {
-  const [ability, recipe] = RECIPES[name];
   const turn = YAW[name] ?? 0;
   const canvas = renderer.domElement;
   let w = box.clientWidth, h = box.clientHeight;
@@ -156,7 +139,11 @@ function build(box, name, entry) {
   renderer.setSize(w, h, false);
   box.querySelector(".poster-body").before(canvas);
 
-  const color = new THREE.Color(CAST[name][2][0]);
+  /* колір героя - той самий, що й рамка афіші */
+  const hc = getComputedStyle(box).getPropertyValue("--hc").match(/\d+/g)?.map(Number);
+  const color = new THREE.Color();
+  if (hc?.length >= 3) color.setRGB(hc[0] / 255, hc[1] / 255, hc[2] / 255, THREE.SRGBColorSpace);
+  else color.set("#d6ae5c");
   entry.uniforms.uRim.value.copy(color);
   const scene = new THREE.Scene();
   const holder = new THREE.Group(), pivot = new THREE.Group();
@@ -184,7 +171,7 @@ function build(box, name, entry) {
 
   const bounds = measure(entry, holder, mixer), size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());
   const camera = new THREE.PerspectiveCamera(FOV, w / h);
-  const anchors = {}, scratch = new THREE.Vector3(), origin = new THREE.Vector3();
+  const scratch = new THREE.Vector3(), origin = new THREE.Vector3();
   /* v - одна одиниця постановки: сота частина висоти афіші */
   let distance, aimY, v;
   const fit = () => {
@@ -205,54 +192,21 @@ function build(box, name, entry) {
     camera.setViewOffset(w, h, -w * (w / h < 2.2 ? .3 : .23), 0, w, h);
   };
   fit();
-  const boneList = { handL: "hand_L", handR: "hand_R", head: "head", chest: "spine_2", weapon: "weaponTip" };
-  const refresh = () => {
-    pivot.updateMatrixWorld(true);
-    for (const [name2, boneName] of Object.entries(boneList)) {
-      const bone = entry.bones[boneName] || (name2 === "weapon" ? entry.bones.weapon_hand_R || entry.bones.hand_R : null);
-      if (!bone) continue;
-      bone.getWorldPosition(scratch).sub(origin).divideScalar(v);
-      (anchors[name2] ||= [0, 0, 0]).splice(0, 3, scratch.x, scratch.y, scratch.z);
-      if (name2 === "weapon" && MUZZLE[name]) { anchors.weapon[0] += MUZZLE[name][0]; anchors.weapon[1] += MUZZLE[name][1]; }
-    }
-    anchors.chest ||= [0, 60, 0];
-  };
-  refresh();
-
-  const kit = makeKit(scene, anchors);
-  const settle = () => { kit.root.position.copy(origin); kit.root.scale.setScalar(v); };
-  settle();
-  if (!calm.matches) recipe(kit);
-
   const frame = (t, dt) => {
     mixer?.update(dt);
     for (const { bone, base } of breathers) bone.quaternion.copy(base).multiply(nudge.setFromAxisAngle(axis, Math.sin(t * 1.9) * .018));
-    const s = kit.state;
-    Object.assign(s, { dark: 0, gray: 0, ghost: 0, tint: 0, dx: 0, dy: 0, spin: 0 });
-    refresh();
-    kit.update(t);
-    const u = entry.uniforms;
-    u.uDark.value = s.dark; u.uGray.value = s.gray; u.uGhost.value = s.ghost; u.uTint.value = s.tint; u.uTintColor.value.set(s.tintColor);
-    u.uRimAmt.value = .5 + .3 * show(t, 1.5, 3.2, .5);
-    const arrive = out(P(t, 0, 1.5));
-    pivot.position.set((s.dx + (1 - arrive) * 10) * v, s.dy * v, 0);
-    /* поворот і нахил - довкола самого героя, а не початку координат */
-    holder.position.set(0, 0, 0);
-    holder.rotation.set(0, turn + s.spin + (calm.matches ? 0 : (1 - arrive) * -.45 + Math.sin(t * .7) * .05), 0);
-    let shakeX = 0, shakeY = 0;
-    for (const q of kit.shakes) {
-      const k = (t - q.at) / q.dur;
-      if (k > 0 && k < 1) { const n = Math.floor(t * 50); shakeX += (hash(n) - .5) * q.power * (1 - k) * 2 * v; shakeY += (hash(n + 9) - .5) * q.power * (1 - k) * 2 * v; }
-    }
+    const arrive = calm.matches ? 1 : out(P(t, 0, 1.5));
+    pivot.position.x = (1 - arrive) * 10 * v;
+    /* поворот - довкола самого героя */
+    holder.rotation.y = turn + (calm.matches ? 0 : (1 - arrive) * -.45 + Math.sin(t * .7) * .05);
     /* камера під'їжджає на вході й далі ледь наближається */
     const zoom = calm.matches ? 1 : 1 + (1 - arrive) * .24 - out(P(t, 1.5, LENGTH)) * .045;
-    camera.position.set(origin.x + shakeX, aimY + shakeY, centre.z + distance * zoom);
-    camera.lookAt(origin.x + shakeX, aimY + shakeY, centre.z);
+    camera.position.set(origin.x, aimY, centre.z + distance * zoom);
+    camera.lookAt(origin.x, aimY, centre.z);
     renderer.render(scene, camera);
-    bloom(renderer);
   };
 
-  const s = { box, name, entry, holder, mixer, kit, ability, scene, camera, frame: 0, time: 0, last: 0, hover: false };
+  const s = { box, name, entry, holder, mixer, scene, camera, frame: 0, time: 0, last: 0, hover: false };
   s.draw = frame;
   s.observer = new ResizeObserver(() => {
     const nw = box.clientWidth, nh = box.clientHeight;
@@ -260,7 +214,6 @@ function build(box, name, entry) {
     w = nw; h = nh;
     renderer.setSize(w, h, false);
     fit();
-    settle();
     if (!s.frame) s.draw(calm.matches ? 3 : s.time, 0);
   });
   s.observer.observe(box);
@@ -277,23 +230,28 @@ function run(s) {
     s.last = now;
     s.time += dt;
     s.draw(s.time, dt);
-    s.frame = s.time < LENGTH || s.hover ? requestAnimationFrame(tick) : 0;
+    s.frame = !rolling(s.box) && (s.time < LENGTH || s.hover) ? requestAnimationFrame(tick) : 0;
   };
   s.frame = requestAnimationFrame(tick);
 }
 
-/* показати героя на афіші; from - з якої секунди постановки */
+/* показати модель героя; from - з якої секунди руху. Поки грає ролик, модель готова, але стоїть */
 async function play(box, name, from = 0) {
-  if (!box || !RECIPES[name] || document.hidden) return false;
+  if (!box || document.hidden) return false;
   const url = ART.heroes[name]?.model;
   const mine = ++ticket;
   if (!url || !getRenderer()) return false;
+  const start = s => {
+    s.time = from;
+    s.mixer?.setTime(from);
+    if (calm.matches) { s.draw(3, 0); return; }
+    if (rolling(box)) { cancelAnimationFrame(s.frame); s.frame = 0; s.draw(1.5, 0); return; }
+    s.draw(from, 0);
+    if (from < LENGTH) run(s);
+  };
   /* повтор на тій самій афіші - без перебудови, щоб арт не блимав */
-  if (session?.box === box && session.name === name && box.classList.contains("has3d") && !calm.matches) {
-    session.time = from;
-    session.mixer?.setTime(from);
-    session.draw(from, 0);
-    if (from < LENGTH) run(session);
+  if (session?.box === box && session.name === name && box.classList.contains("has3d")) {
+    start(session);
     return true;
   }
   let entry;
@@ -311,33 +269,36 @@ async function play(box, name, from = 0) {
   await renderer.compileAsync(s.scene, s.camera).catch(() => {});
   if (session !== s || mine !== ticket || !box.isConnected) return false;
   box.classList.add("has3d");
-  if (calm.matches) { s.draw(3, 0); return true; }
-  chip(box, s.ability);
-  s.time = from;
-  s.draw(from, 0);
-  if (from < LENGTH) {
-    renderer.domElement.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease-out" });
-    run(s);
-  }
+  start(s);
+  if (!calm.matches && !rolling(box)) renderer.domElement.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease-out" });
   return true;
+}
+
+/* ролик здібності (якщо є), а під ним і після нього - модель */
+function present(box, name) {
+  const clip = mountClip(box, name, () => { if (box.isConnected) play(box, name); });
+  /* зі зменшеним рухом ролик сам не стартує - лише кнопкою */
+  if (clip && !calm.matches) clip.play();
+  play(box, name);
 }
 
 /* афіша щойно з'явилась: дати порталу долетіти й показати героя */
 function enter(name, wait = 500) {
   const box = document.querySelector("#main .poster");
-  if (!box || !RECIPES[name]) return;
-  const url = ART.heroes[name]?.model;
+  dropClip();
+  if (!box || !ART.heroes[name]) return;
+  const url = ART.heroes[name].model;
   if (url && !broken) loadModel(url).catch(() => {});
-  setTimeout(() => { if (box.isConnected) play(box, name); }, wait);
+  setTimeout(() => { if (box.isConnected) present(box, name); }, wait);
 }
 
 document.addEventListener("click", e => {
   const box = e.target.closest?.(".poster");
-  if (box && !e.target.closest("button,a")) play(box, box.dataset.hero);
+  if (box && !e.target.closest("button,a")) present(box, box.dataset.hero);
 });
 /* наведення оживляє героя, поки курсор на афіші */
 document.addEventListener("pointerover", e => {
-  if (!session || calm.matches || !session.box.contains(e.target) || session.hover) return;
+  if (!session || calm.matches || rolling(session.box) || !session.box.contains(e.target) || session.hover) return;
   session.hover = true;
   if (!session.frame) run(session);
 });
@@ -345,11 +306,4 @@ document.addEventListener("pointerout", e => {
   if (session?.hover && !session.box.contains(e.relatedTarget)) session.hover = false;
 });
 
-window.HeroFx = {
-  play, enter, stop, LENGTH,
-  has: name => name in RECIPES,
-  names: () => Object.keys(RECIPES),
-  /* для перевірок: намалювати постановку в заданий момент */
-  seek(t) { if (!session) return; cancelAnimationFrame(session.frame); session.frame = 0; session.mixer?.setTime(t); session.draw(t, 0); },
-  yaw: YAW,
-};
+window.HeroFx = { enter, present, play, stop };
