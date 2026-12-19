@@ -119,3 +119,25 @@
 @keyframes m-fan{from{opacity:0;transform:translateY(180px) rotate(0deg) scale(.6)}}
 @keyframes m-turn{from{transform:rotateY(180deg)}}
 @keyframes m-toast{from{opacity:0;transform:translateY(60px) scale(.9)}}
+
+/* фірмовий ефект героя */
+.herofx{position:absolute;z-index:-1;inset:0;width:100%;height:100%;pointer-events:none}
+.poster{cursor:pointer}
+
+/* дрібні переходи */
+#tip:not([hidden]){animation:m-tip .18s var(--ease)}
+details[open]>:not(summary){animation:m-up .4s var(--ease) backwards}
+tbody tr{animation:m-side .45s var(--ease) backwards}
+tbody tr:nth-child(2){animation-delay:40ms}tbody tr:nth-child(3){animation-delay:80ms}tbody tr:nth-child(4){animation-delay:120ms}
+tbody tr:nth-child(5){animation-delay:160ms}tbody tr:nth-child(n+6){animation-delay:200ms}
+.items .item{animation:m-item .5s cubic-bezier(.34,1.56,.64,1) var(--d,0ms) backwards}
+.day{animation:m-side .5s var(--ease) backwards}
+.gem{animation:m-gem .8s cubic-bezier(.16,1,.3,1) calc(var(--d) + .15s) backwards}
+.gem i{animation:m-icon .8s cubic-bezier(.34,1.56,.64,1) calc(var(--d) + .4s) backwards}
+.career-lines>div{animation:m-up .6s var(--ease) backwards}
+.career-lines>:nth-child(2){animation-delay:80ms}.career-lines>:nth-child(3){animation-delay:160ms}.career-lines>:nth-child(4){animation-delay:240ms}
+#up:not([hidden]){animation:m-up .35s var(--ease)}
+
+@keyframes m-tip{from{opacity:0;transform:translateY(6px) scale(.96)}}
+@keyframes m-item{from{opacity:0;transform:scale(.5) rotate(-8deg)}}
+@keyframes m-gem{from{opacity:0;transform:perspective(800px) translateY(30px) rotateY(100deg)}}

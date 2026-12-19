@@ -36,7 +36,7 @@ const itemIcon = name => {
 /* Велика афіша героя: фон, вирізаний портрет і фірмовий напис імені. */
 function poster(name, body, cls = "") {
   const art = ART.heroes[name] || {};
-  return `<section class="poster ${cls}" style="${heroColor(name)}">
+  return `<section class="poster ${cls}" data-hero="${esc(name)}" style="${heroColor(name)}">
     ${picture(art.bg, "poster-bg", false)}${picture(art.card, "poster-art", false)}
     <div class="poster-body"><h1 class="poster-name"><span>${esc(name)}</span>${picture(art.logo, "", false)}</h1>${body}</div></section>`;
 }

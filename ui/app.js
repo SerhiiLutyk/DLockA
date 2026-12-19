@@ -41,6 +41,14 @@ function fate() {
     : { code: "clean", title: "Повторюваних помилок не знайдено", note: "" };
 }
 
+/* та сама карта того ж дня вдруге не показується: запуск має бути швидким */
+function freshFate(id, code) {
+  const key = `${id}:${code}:${new Date().toDateString()}`;
+  if (localStorage.getItem("deadlock-coach-fate") === key) return false;
+  localStorage.setItem("deadlock-coach-fate", key);
+  return true;
+}
+
 /* повне перемальовування поточної вкладки */
 function render(animate = true) {
   Chrono.stop();
@@ -52,6 +60,7 @@ function render(animate = true) {
   syncNav();
   if (animate) animateView();
   if (animate) Motion.at(".focus.done .tarot", { count: 36, far: 210 }, 700);
+  if (animate && D && tab === "heroes") HeroFx.enter($("#main .poster")?.dataset.hero);
 }
 
 function go(name) {
@@ -94,6 +103,7 @@ async function openMatch(id, from) {
     Chrono.draw(m);
     fillNames(m);
     Motion.match(m);
+    HeroFx.enter(m.hero, 650);
   });
 }
 
@@ -159,7 +169,10 @@ async function load(accountId, peek = false) {
     showProfile();
     render(false);
     // коли фінальна карта зникає, огляд з'являється вже з анімацією
-    Loader.finish(fate()).then(() => { if (D && !M && tab === "overview") render(); });
+    const show = () => { if (D && !M && tab === "overview") render(); };
+    const card = fate();
+    if (freshFate(accountId, card.code)) Loader.finish(card).then(show);
+    else { Loader.stop(); show(); }
     status(`Проаналізовано ${D.totals.games} з ${D.available} матчів у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`);
   } catch (e) {
     Loader.stop();
@@ -286,6 +299,10 @@ document.addEventListener("click", e => {
     animateView();
     $(".heroes").scrollTop = listTop;
     $("#scroll").scrollTop = 0;
+    HeroFx.enter($("#main .poster")?.dataset.hero, 300);
+  }
+  else if (d.copy) {
+    navigator.clipboard.writeText(d.copy).then(() => toast("Скопійовано: " + d.copy), () => toast("Не вдалося скопіювати. Виділи текст і натисни Ctrl+C."));
   }
   else if (d.account) load(+d.account, !el.closest("#pick"));
   else if (d.person) {
@@ -360,6 +377,8 @@ document.addEventListener("keydown", e => {
   if (M && e.key === " " && !e.target.closest?.("button")) { e.preventDefault(); Chrono.play(); }
 });
 
+$("#scroll").addEventListener("scroll", () => { $("#up").hidden = $("#scroll").scrollTop < 700; }, { passive: true });
+$("#up").addEventListener("click", () => $("#scroll").scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }));
 $("#update").addEventListener("click", async e => {
   const badge = e.currentTarget, label = badge.textContent;
   badge.disabled = true;

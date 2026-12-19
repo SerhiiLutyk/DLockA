@@ -45,8 +45,8 @@ Esc: назад
   <form id="form">
     <input id="who" aria-label="Профіль Steam" placeholder="посилання на Steam-профіль, SteamID або нік" autocomplete="off" spellcheck="false">
     <select id="limit" aria-label="Скільки матчів">
-      <option value="50">50 матчів</option><option value="100" selected>100 матчів</option>
-      <option value="300">300 матчів</option><option value="0">увесь час</option>
+      <option value="0" selected>увесь час</option><option value="300">300 матчів</option>
+      <option value="100">100 матчів</option><option value="50">50 матчів</option>
     </select>
     <button class="btn" id="go">Розкласти карти</button>
   </form>
@@ -55,6 +55,7 @@ Esc: назад
   <p id="search-help">Де взяти посилання: відкрий свій профіль у Steam, клацни правою кнопкою по сторінці й вибери «Копіювати URL-адресу сторінки». Або встав код друга: «Друзі» → «Додати друга».</p>
 </div>
 
+<button id="up" data-tip="Нагору" aria-label="Нагору" hidden>↑</button>
 <div id="toast" role="status" hidden></div>
 <div id="tip" role="tooltip" hidden></div>
 <script src="art.js"></script>
@@ -65,6 +66,7 @@ Esc: назад
 <script src="deaths.js"></script>
 <script src="players.js"></script>
 <script src="loader.js"></script>
+<script src="herofx.js"></script>
 <script src="motion.js"></script>
 <script src="app.js"></script>
 </body>

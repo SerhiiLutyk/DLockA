@@ -504,3 +504,30 @@ button.callout:hover{transform:translateY(-3px);border-color:var(--gold-hi)}
 }
 @media (max-height:760px){#nav button{padding:4px 0}#ink{height:47px}}
 @media (max-width:1100px){#sec-teams .grid>.panel{grid-column:span 12}}
+
+/* за весь час */
+.career-body{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+.career-lines{display:grid;grid-template-columns:auto auto;gap:14px 28px}
+.career-lines b,.gem b{display:block;font:600 28px var(--num);color:var(--bone);white-space:nowrap}
+.career-lines small,.gem small{color:var(--soft);font-size:12px}
+.gems{flex:1;min-width:300px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 12px;padding-top:16px}
+.gem{position:relative;text-align:center;padding:30px 6px 12px;border-radius:8px;border:1px solid var(--line);background:linear-gradient(180deg,#ffffff12,#0006)}
+.gem b{font-size:clamp(18px,2.1vw,27px)}
+.gem i{position:absolute;left:50%;top:-18px;width:36px;height:36px;margin-left:-18px;rotate:45deg;display:grid;place-content:center;border-radius:6px;background:var(--g);box-shadow:0 0 18px color-mix(in srgb,var(--g) 55%,transparent),inset 0 0 0 3px #0004;font-style:normal}
+.gem i>*{rotate:-45deg;width:20px;height:20px;color:#0b1210;line-height:20px;font:700 24px/20px var(--num)}
+.career-note{margin:14px 0 0;font-size:12px}
+.missing{margin-top:6px;font-size:13px}
+.missing summary{cursor:pointer;color:var(--gold-hi)}
+.missing ol{margin:6px 0;padding-left:20px}.missing li{margin:4px 0}
+.missing b{user-select:text;word-break:break-all}
+.missing .chip{margin:0 0 0 6px}
+.lead-head .chip{margin:0;cursor:pointer}
+
+/* дні в списку матчів */
+.day{display:flex;align-items:baseline;gap:14px;margin:16px 0 4px;font:19px var(--head);color:var(--gold-hi)}
+.day::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--gold-dim),transparent);order:1}
+.day small{font:13px var(--body);color:var(--soft);order:2}
+.list>.day:first-child{margin-top:0}
+
+#up{position:fixed;z-index:20;right:22px;bottom:22px;width:42px;height:42px;border-radius:50%;border:1px solid var(--gold);background:#0e1b19;color:var(--gold-hi);font-size:20px;cursor:pointer}
+#up[hidden]{display:none}

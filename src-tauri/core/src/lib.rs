@@ -340,11 +340,26 @@ impl Api {
         data["profile"] = json!({"account_id": account_id, "name": names.get(&account_id), "badge": rank["badge"]});
         data["available"] = json!(available);
         data["failed"] = json!(total - results.len());
+        // підсумок за весь час з історії: усі режими, деталі матчів для цього не потрібні
+        let entries: &[Value] = history.as_array().map(Vec::as_slice).unwrap_or(&[]);
+        let sum = |key: &str| entries.iter().filter_map(|h| h[key].as_i64()).sum::<i64>();
+        data["career"] = json!({
+            "games": entries.len(),
+            "wins": entries.iter().filter(|h| h["match_result"].is_number() && h["match_result"] == h["player_team"]).count(),
+            "other": entries.len() - available,
+            "kills": sum("player_kills"),
+            "assists": sum("player_assists"),
+            "souls": sum("net_worth"),
+            "last_hits": sum("last_hits"),
+            "denies": sum("denies"),
+        });
         data["matches"] = results
             .iter()
             .rev()
             .map(|m| {
+                let me = m.board.iter().find(|r| r.me);
                 json!({
+                    "healing": me.map(|r| r.healing), "damage": me.map(|r| r.damage), "obj_damage": me.map(|r| r.obj_damage),
                     "match_id": m.match_id, "start": m.start, "duration": m.duration, "won": m.won,
                     "hero": m.hero, "kills": m.kills, "deaths": m.deaths, "assists": m.assists,
                     "souls": m.souls, "lane_diff": m.lane_diff, "death_spots": m.death_spots,

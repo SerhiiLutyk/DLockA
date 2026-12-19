@@ -43,6 +43,29 @@ function goalBlock(goal) {
       <div class="actions"><button class="btn" data-filter="${esc(goal.title)}">Показати матчі з помилкою</button><button class="btn ghost" data-ungoal>${done ? "Обрати нову ціль" : "Прибрати ціль"}</button></div></div></section>`;
 }
 
+/* ---------- за весь час ---------- */
+
+const INGEST = "https://deadlock-api.com/ingest-cache";
+
+function careerBlock() {
+  const c = D.career;
+  if (!c) return "";
+  const total = key => D.matches.reduce((sum, m) => sum + (m[key] || 0), 0);
+  const gem = (value, label, art, color, i) => `<div class="gem" style="--g:${color};${delay(i, 90)}"><i>${art}</i><b data-count="${value}">${num(value)}</b><small>${label}</small></div>`;
+  const line = (value, label) => `<div><b data-count="${value}">${num(value)}</b><small>${label}</small></div>`;
+  return `<section class="panel c12 career"><div class="head"><h2>За весь час</h2><span class="mute">усі герої, усі режими з бази</span></div>
+    <div class="career-body"><div class="career-lines">${line(c.games, "зіграних ігор")}${line(c.wins, "виграних ігор")}${line(c.last_hits, "останні удари")}${line(c.denies, "перехоплення")}</div>
+    <div class="gems">${gem(c.kills, "вбивства", icon("target"), "#d0494d", 0)}${gem(c.assists, "асисти", icon("swords"), "#8a2bb0", 1)}${gem(c.souls, "зібрані душі", icon("coin"), "#63d3a8", 2)}
+      ${gem(total("healing"), "лікування", "<span>+</span>", "#93d01f", 3)}${gem(total("damage"), "шкода героям", icon("blade"), "#2f6fe0", 4)}${gem(total("obj_damage"), "шкода об'єктам", icon("tower"), "#c99a2e", 5)}</div></div>
+    <p class="mute career-note">Лікування та шкода — за ${D.matches.length} ${plural(D.matches.length, "розібраний матч", "розібрані матчі", "розібраних матчів")}${c.other ? ` (Street Brawl та інші режими: ${c.other}, вони лише в загальних цифрах)` : ""}.</p>
+    <details class="missing"><summary>У грі ігор більше, ніж тут?</summary>
+      <p>Програма бачить тільки матчі, які є в базі deadlock-api: сама гра їх туди не надсилає. Старі можна додати так:</p>
+      <ol><li>Відкрий у браузері <b>${INGEST}</b> <button class="chip" data-copy="${INGEST}">скопіювати</button></li>
+      <li>Натисни «Upload once instead» і вибери теку <b>C:\\Program Files (x86)\\Steam\\appcache\\httpcache</b> <button class="chip" data-copy="C:\\Program Files (x86)\\Steam\\appcache\\httpcache">скопіювати</button></li>
+      <li>Трохи згодом натисни тут «Оновити дані».</li></ol>
+      <p class="mute">За описом сайту, передаються лише номери матчів. Повернуться ті, що ще лишились у кеші Steam. Це сторонній сервіс, тож вирішуєш ти.</p></details></section>`;
+}
+
 /* ---------- огляд ---------- */
 
 function ring(value, label) {
@@ -89,6 +112,7 @@ function overview() {
         <div class="form-strip">${last.map((m, i) => `<button class="${m.won ? "" : "l"}" data-match="${m.match_id}" style="--h:${Math.max(18, m.souls / maxSouls * 100)}%;${delay(i, 22)}" data-tip="${m.won ? "перемога" : "поразка"} · ${esc(m.hero)}\n${m.kills}/${m.deaths}/${m.assists}, ${num(m.souls)} душ" aria-label="матч: ${esc(m.hero)}"></button>`).join("")}</div>
         <small class="mute">висота: душі, зелений: перемога, синій: поразка</small></section>
     </div>
+    <div class="grid">${careerBlock()}</div>
     ${others ? `<h2 style="margin:4px 0 10px">Ще варто виправити</h2><div class="grid">${others}</div>` : ""}
     <div class="grid">
       ${panel("c7", state.trend === "winrate" ? `Форма, середнє за ${D.window}` : "Форма", trends[state.trend](), seg("trend", [["winrate", "Вінрейт"], ["souls", "Душі/хв"], ["deaths", "Смерті"]]))}
@@ -120,11 +144,37 @@ function mistakeTag(titles) {
   return `<span class="tag s${a.severity}" data-tip="${esc(worst.join("\n"))}">${icon(a.icon)}<span>${esc(worst[0])}</span>${titles.length > 1 ? `<em>+${titles.length - 1}</em>` : ""}</span>`;
 }
 
+function dayName(start) {
+  const then = new Date(start * 1000), now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(then.getFullYear(), then.getMonth(), then.getDate())) / 86400000);
+  if (days === 0) return "Сьогодні";
+  if (days === 1) return "Вчора";
+  return then.toLocaleDateString("uk-UA", { day: "numeric", month: "long", ...(then.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+}
+function dayTotals(list) {
+  const out = {};
+  for (const m of list) {
+    const d = out[dayName(m.start)] ||= { games: 0, wins: 0 };
+    d.games++;
+    if (m.won) d.wins++;
+  }
+  return out;
+}
+
 function matches() {
   const list = filtered();
   const option = (value, label, sel) => `<option value="${esc(value)}" ${value === sel ? "selected" : ""}>${esc(label)}</option>`;
   const names = [...new Set(D.matches.map(m => m.hero))].sort();
-  const tickets = list.slice(0, state.shown).map((m, i) => `<button class="ticket ${m.won ? "" : "lost"}" data-match="${m.match_id}" style="${delay(i % 60, 28)};${heroColor(m.hero)}">
+  const days = state.sort === "new" ? dayTotals(list) : null;
+  let day = "";
+  const header = m => {
+    const key = dayName(m.start);
+    if (!days || key === day) return "";
+    day = key;
+    const d = days[key];
+    return `<h3 class="day"><span>${key}</span><small>${d.games} ${plural(d.games, "матч", "матчі", "матчів")} · <b class="w">${d.wins}</b> : <b class="l">${d.games - d.wins}</b></small></h3>`;
+  };
+  const tickets = list.slice(0, state.shown).map((m, i) => header(m) + `<button class="ticket ${m.won ? "" : "lost"}" data-match="${m.match_id}" style="${delay(i % 60, 28)};${heroColor(m.hero)}">
       <span class="portrait">${ART.heroes[m.hero] ? picture(ART.heroes[m.hero].card, "") : medal(m.hero)}</span><span><strong>${esc(m.hero)}</strong><small class="${m.won ? "w" : "l"}">${m.won ? "перемога" : "поразка"} · ${date(m.start)} · ${time(m.duration)}</small></span>
       <span><b>${m.kills} / ${m.deaths} / ${m.assists}</b><span class="kdabar"><i class="k" style="width:${m.kills / (m.kills + m.deaths + m.assists || 1) * 100}%"></i><i class="d" style="width:${m.deaths / (m.kills + m.deaths + m.assists || 1) * 100}%"></i><i class="a" style="width:${m.assists / (m.kills + m.deaths + m.assists || 1) * 100}%"></i></span></span>
       <span><b>${num(m.souls / 1000, 1)}k</b><small>душ</small></span>
@@ -242,7 +292,7 @@ function matchView(m) {
       ${step(-1, "‹", "← (новіший матч)")}${step(1, "›", "→ (старіший матч)")}<span class="mute">${at + 1} з ${order.length}</span>
       <span class="seg jump">${[["lead", "Підсумок"], ["chrono", "Хронологія"], ["errors", "Помилки"], ["deaths", "Смерті"], ["teams", "Команди"], ["build", "Покупки"]].map(([id, label]) => `<button data-jump="${id}">${label}</button>`).join("")}</span></div>
 
-    <div id="sec-lead">${poster(m.hero, `<div class="lead-head"><span class="outcome ${m.won ? "w" : "l"}">${m.won ? "перемога" : "поразка"}</span><span class="mute">${date(m.start)} · матч № ${m.match_id}</span></div>
+    <div id="sec-lead">${poster(m.hero, `<div class="lead-head"><span class="outcome ${m.won ? "w" : "l"}">${m.won ? "перемога" : "поразка"}</span><span class="mute">${date(m.start)}</span><button class="chip" data-copy="${m.match_id}" data-tip="Скопіювати номер матчу, щоб відкрити повтор у грі">№ ${m.match_id} ⧉</button></div>
       <div class="numbers"><div class="stat"><small>K / D / A</small><b>${m.kills} / ${m.deaths} / ${m.assists}</b></div><div class="stat"><small>душі</small><b data-count="${m.souls}">${num(m.souls)}</b></div>
         <div class="stat"><small>лінія</small><b class="${m.lane_diff < 0 ? "bad" : "good"}">${m.lane_diff > 0 ? "+" : ""}${num(m.lane_diff)}</b></div><div class="stat"><small>тривалість</small><b>${time(m.duration)}</b></div></div>`, m.won ? "won" : "lost")}</div>
 
