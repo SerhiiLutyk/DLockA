@@ -103,7 +103,7 @@ async function openMatch(id, from) {
     Chrono.draw(m);
     fillNames(m);
     Motion.match(m);
-    HeroFx.enter(m.hero, 650);
+    HeroFx.enter(m.hero);
   });
 }
 
@@ -299,7 +299,7 @@ document.addEventListener("click", e => {
     animateView();
     $(".heroes").scrollTop = listTop;
     $("#scroll").scrollTop = 0;
-    HeroFx.enter($("#main .poster")?.dataset.hero, 300);
+    HeroFx.enter($("#main .poster")?.dataset.hero);
   }
   else if (d.copy) {
     navigator.clipboard.writeText(d.copy).then(() => toast("Скопійовано: " + d.copy), () => toast("Не вдалося скопіювати. Виділи текст і натисни Ctrl+C."));

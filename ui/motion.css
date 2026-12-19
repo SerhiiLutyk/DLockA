@@ -121,7 +121,9 @@
 @keyframes m-toast{from{opacity:0;transform:translateY(60px) scale(.9)}}
 
 /* фірмовий ефект героя */
-.herofx{position:absolute;z-index:-1;inset:0;width:100%;height:100%;pointer-events:none}
+/* сцена лежить над затемненням афіші, але під її текстом */
+.herofx{position:absolute;z-index:0;inset:0;width:100%;height:100%;pointer-events:none}
+.poster>.poster-body{position:relative;z-index:1;text-shadow:0 1px 3px #000,0 0 12px #000c}
 .poster{cursor:pointer}
 
 /* дрібні переходи */
