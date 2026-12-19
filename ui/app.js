@@ -60,7 +60,8 @@ function render(animate = true) {
   syncNav();
   if (animate) animateView();
   if (animate) Motion.at(".focus.done .tarot", { count: 36, far: 210 }, 700);
-  if (animate && D && tab === "heroes") window.HeroFx?.enter($("#main .poster")?.dataset.hero);
+  // після будь-якого перемальовування афіша героя оживає знову
+  if (D && tab === "heroes") window.HeroFx?.enter($("#main .poster")?.dataset.hero, animate ? 500 : 80);
 }
 
 function go(name) {
@@ -133,6 +134,8 @@ function showProfile() {
   $("#profile").innerHTML = `${medal(String(name))}<div><strong>${esc(name)}</strong><small>${p.badge ? `ранг ${Math.floor(p.badge / 10)}.${p.badge % 10} · ` : ""}${num(D.totals.hours)} ${plural(Math.round(D.totals.hours), "година", "години", "годин")} у ${D.totals.games} ${plural(D.totals.games, "матчі", "матчах", "матчах")}</small></div>`;
 }
 
+const loadedNote = () => `Проаналізовано ${D.totals.games} з ${D.available} матчів у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`;
+
 /* peek - заглянути в профіль іншого гравця, не роблячи його своїм */
 async function load(accountId, peek = false) {
   if (busy) {
@@ -173,7 +176,7 @@ async function load(accountId, peek = false) {
     const card = fate();
     if (freshFate(accountId, card.code)) Loader.finish(card).then(show);
     else { Loader.stop(); show(); }
-    status(`Проаналізовано ${D.totals.games} з ${D.available} матчів у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`);
+    status(loadedNote());
   } catch (e) {
     Loader.stop();
     D = previous;
@@ -203,12 +206,13 @@ async function refresh(manual = false) {
   button.textContent = "Оновлюю…";
   try {
     const known = new Set(D.matches.map(m => m.match_id));
-    const data = await invoke("load", { accountId: account, limit: +$("#limit").value, remember: account === home });
+    const data = await invoke("load", { accountId: account, limit: +$("#limit").value, remember: account === home, fresh: manual });
     const fresh = data.matches.filter(m => !known.has(m.match_id));
     D = data;
     learnNames(D.people || []);
     lastLoad = Date.now();
     showProfile();
+    status(loadedNote()); // прибирає помилку попередньої спроби
     if (!M && fresh.length) {
       const top = $("#scroll").scrollTop;
       render(false);
@@ -299,7 +303,6 @@ document.addEventListener("click", e => {
     animateView();
     $(".heroes").scrollTop = listTop;
     $("#scroll").scrollTop = 0;
-    window.HeroFx?.enter($("#main .poster")?.dataset.hero);
   }
   else if (d.copy) {
     navigator.clipboard.writeText(d.copy).then(() => toast("Скопійовано: " + d.copy), () => toast("Не вдалося скопіювати. Виділи текст і натисни Ctrl+C."));

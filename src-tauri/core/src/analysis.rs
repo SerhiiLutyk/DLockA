@@ -185,6 +185,41 @@ fn fmt_time(s: i64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
+/// 12345 -> «12 345» (нерозривний пробіл, як у інтерфейсі).
+fn fmt_num(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::from(if n < 0 { "−" } else { "" });
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push('\u{a0}');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// 1 смерть, 2 смерті, 5 смертей
+fn deaths_word(n: i64) -> &'static str {
+    match (n % 10, n % 100) {
+        (_, 11..=14) => "смертей",
+        (1, _) => "смерть",
+        (2..=4, _) => "смерті",
+        _ => "смертей",
+    }
+}
+
+/// Втрачені об'єкти без повторів: «об'єкт бази ×2».
+fn counted(names: &[&str]) -> String {
+    let mut seen: Vec<(&str, usize)> = Vec::new();
+    for &name in names {
+        match seen.iter_mut().find(|s| s.0 == name) {
+            Some(s) => s.1 += 1,
+            None => seen.push((name, 1)),
+        }
+    }
+    seen.iter().map(|&(name, n)| if n > 1 { format!("{name} ×{n}") } else { name.to_string() }).collect::<Vec<_>>().join(", ")
+}
+
 /// Останній знімок статистики не пізніше моменту t.
 fn stat_at(player: &Value, t: i64) -> &Value {
     list(player, "stats").iter().filter(|s| int(s, "time_stamp_s") <= t).last().unwrap_or(&Value::Null)
@@ -272,7 +307,7 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
     if their_lane > 0.0 && (my_lane as f64) < their_lane * 0.85 {
         mistakes.push(mistake("lane_lost", format!(
             "На {} у тебе {} душ, у суперників по лінії в середньому {}.",
-            fmt_time(lane_t), my_lane, their_lane as i64
+            fmt_time(lane_t), fmt_num(my_lane), fmt_num(their_lane as i64)
         )));
     }
 
@@ -288,7 +323,7 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
     if let Some(limit) = pct("deaths", "percentile75") {
         if metrics.deaths as f64 > limit && metrics.deaths >= 6 {
             mistakes.push(mistake("too_many_deaths", format!(
-                "{} смертей; 75% топ-гравців на цьому герої мають не більше {:.0}.", metrics.deaths, limit
+                "{} {}; 75% топ-гравців на цьому герої мають не більше {:.0}.", metrics.deaths, deaths_word(metrics.deaths), limit
             )));
         }
     }
@@ -304,7 +339,7 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
         .collect();
     if solo.len() >= 3 {
         let times: Vec<String> = solo.iter().take(6).map(|&t| fmt_time(t)).collect();
-        mistakes.push(mistake("solo_deaths", format!("{} смертей без бою поруч: {}", solo.len(), times.join(", "))));
+        mistakes.push(mistake("solo_deaths", format!("{} {} без бою поруч: {}", solo.len(), deaths_word(solo.len() as i64), times.join(", "))));
     }
 
     let lost: Vec<&Value> = list(info, "objectives")
@@ -328,7 +363,7 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
                 t <= at && at <= end && at < duration - 15
             });
             if let Some(o) = obj {
-                costly.push(format!("{} → {}", fmt_time(t), objective_name(o)));
+                costly.push(format!("{} → втратили {}", fmt_time(t), objective_name(o)));
             }
         }
     }
@@ -391,14 +426,14 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
     for lane in &lanes {
         if lane.diff < -1000 {
             team_notes.push(format!(
-                "Лінія {} програна: {} душ на гравця на {}.", lane.heroes.join(" + "), lane.diff, fmt_time(lane_t)
+                "Лінія {} програна: {} душ на гравця на {}.", lane.heroes.join(" + "), fmt_num(lane.diff), fmt_time(lane_t)
             ));
         }
     }
 
     let peak = timeline.iter().fold(&timeline[0], |best, p| if p.diff > best.diff { p } else { best });
     if !won && peak.diff >= 5000 {
-        team_notes.push(format!("Злита перевага: на {} команда вела на {} душ і програла.", fmt_time(peak.t), peak.diff));
+        team_notes.push(format!("Злита перевага: на {} команда вела на {} душ і програла.", fmt_time(peak.t), fmt_num(peak.diff)));
     }
 
     let mut fights = Vec::new();
@@ -425,10 +460,10 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
     for f in bad.into_iter().take(3) {
         let mut note = format!("Провальний бій на {}: втратили {}, забрали {}.", fmt_time(f.t), f.lost_us, f.lost_them);
         if f.first_ours {
-            note += &format!(" Першим загинув {}{}", f.first, if f.first_me { " (ти)." } else { "." });
+            note += &format!(" Перша смерть: {}{}", f.first, if f.first_me { " (ти)." } else { "." });
         }
         if !f.objectives.is_empty() {
-            note += &format!(" Далі втрачено: {}.", f.objectives.join(", "));
+            note += &format!(" Далі втрачено: {}.", counted(&f.objectives));
         }
         team_notes.push(note);
     }
@@ -481,7 +516,7 @@ pub fn analyze_match(meta: &Value, account_id: i64, heroes: &Heroes, items: &Ite
     });
     if let Some(w) = worst {
         if !won && w.deaths >= 8 {
-            let tail = if w.me { " - це ти." } else { "." };
+            let tail = if w.me { " — це ти." } else { "." };
             team_notes.push(format!("Найбільше смертей у команді: {} ({}){}", w.hero, w.deaths, tail));
         }
     }

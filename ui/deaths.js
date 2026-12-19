@@ -50,7 +50,7 @@ function deaths() {
   const names = [...new Set(D.matches.map(m => m.hero))].sort();
   const option = (value, label) => `<option value="${esc(value)}" ${value === state.hero ? "selected" : ""}>${esc(label)}</option>`;
 
-  return `${hot ? `<p class="summary">${state.killer ? `<b>${esc(state.killer)}</b> вбиває тебе` : "Найчастіше ти гинеш"} <b class="bad">${ZONES[hot[0]][hot[1]]}</b>: ${hotCount} з ${shown.length} смертей.</p>` : ""}
+  return `<h1>Смерті</h1>${hot ? `<p class="summary">${state.killer ? `<b>${esc(state.killer)}</b> вбиває тебе` : "Найчастіше ти гинеш"} <b class="bad">${ZONES[hot[0]][hot[1]]}</b>: ${hotCount} з ${shown.length} смертей.</p>` : ""}
     <div class="toolbar">${seg("phase", [["all", "Весь матч"], ["lane", "0–10 хв"], ["mid", "10–25 хв"], ["late", "Після 25 хв"]])}
       ${seg("result", [["all", "Усі"], ["win", "Перемоги"], ["loss", "Поразки"]])}
       <select data-select="hero" aria-label="Твій герой">${option("", "Усі твої герої")}${names.map(n => option(n, n)).join("")}</select>
@@ -65,6 +65,6 @@ function deaths() {
 function matchDeaths(m) {
   const spots = m.death_spots || [];
   if (!spots.length) return "";
-  return `<div class="grid" id="sec-deaths">${panel("c6", "Де ти помирав", mapSvg(spots, { numbered: true }), `<span class="mute">натисни номер, щоб знайти момент</span>`)}
+  return `<div class="grid" id="sec-deaths">${panel("c6", "Місця твоїх смертей", mapSvg(spots, { numbered: true }), `<span class="mute">натисни номер, щоб знайти момент</span>`)}
     ${panel("c6", "Хто тебе вбив", killerRows(spots, 6, false))}</div>`;
 }

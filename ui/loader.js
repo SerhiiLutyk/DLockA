@@ -6,7 +6,16 @@ const Loader = (() => {
   const CODES = Object.keys(ARCANA);
   const STEP = 360 / CODES.length;
   const DEAL = 1600; // поки колода тасується й розходиться, коло стоїть
-  let box = null, frame = 0, goal = 0, shown = 0, lit = 0, angle = 0, started = 0, timers = [], done = null, ending = false;
+  let box = null, frame = 0, goal = 0, shown = 0, lit = 0, angle = 0, started = 0, timers = [], done = null, ending = false, pace = null;
+
+  /* скільки ще чекати - за темпом уже завантажених матчів */
+  function left(p) {
+    pace ||= { at: performance.now(), done: p.done };
+    const spent = performance.now() - pace.at, got = p.done - pace.done;
+    if (spent < 4000 || !got) return "";
+    const seconds = (p.total - p.done) * spent / got / 1000;
+    return seconds > 90 ? ` · ще ≈ ${Math.round(seconds / 60)} хв` : seconds > 20 ? " · ще менше двох хвилин" : "";
+  }
 
   const art = (code, cls = "") => {
     const a = ARCANA[code];
@@ -121,7 +130,7 @@ const Loader = (() => {
   return {
     start() {
       close();
-      goal = .02; shown = 0; lit = 0; angle = 0;
+      goal = .02; shown = 0; lit = 0; angle = 0; pace = null;
       started = performance.now();
       document.body.insertAdjacentHTML("beforeend", `<div id="loader">${markup()}</div>`);
       box = $("#loader");
@@ -133,7 +142,7 @@ const Loader = (() => {
       if (!box || done) return;
       const value = p.total ? .06 + .86 * p.done / p.total : p.text.startsWith("Порівнюю") ? .95 : .05;
       goal = Math.max(goal, value);
-      box.querySelector("#ld-status").textContent = p.total ? `${p.text} ${p.done} з ${p.total}` : p.text;
+      box.querySelector("#ld-status").textContent = p.total ? `${p.text} ${p.done} з ${p.total}${left(p)}` : p.text;
     },
 
     /* дані готові: дати колоді розійтися, зібрати її та показати карту */

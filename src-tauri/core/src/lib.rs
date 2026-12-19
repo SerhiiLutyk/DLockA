@@ -42,8 +42,17 @@ impl From<ApiError> for String {
     }
 }
 
-fn offline(e: impl std::fmt::Display) -> ApiError {
-    ApiError { message: format!("Немає з'єднання з deadlock-api.com: {e}"), status: 0 }
+fn offline(_: impl std::fmt::Display) -> ApiError {
+    ApiError { message: "Немає з'єднання з deadlock-api.com. Перевір інтернет і спробуй ще раз.".into(), status: 0 }
+}
+
+fn refused(status: u16) -> ApiError {
+    let message = match status {
+        429 => "Сервер deadlock-api.com просить зачекати: забагато запитів. Спробуй за кілька хвилин.".into(),
+        500..=599 => format!("Сервер deadlock-api.com зараз не працює (помилка {status}). Спробуй пізніше."),
+        _ => format!("Сервер deadlock-api.com відповів помилкою {status}"),
+    };
+    ApiError { message, status }
 }
 
 pub type Progress<'a> = &'a (dyn Fn(&str, usize, usize) + Send + Sync);
@@ -80,7 +89,7 @@ impl Api {
                 },
                 Ok(r) => {
                     let status = r.status().as_u16();
-                    let error = ApiError { message: format!("Сервер відповів помилкою {status}"), status };
+                    let error = refused(status);
                     if status != 429 || attempt >= retries {
                         return Err(error);
                     }
@@ -99,6 +108,7 @@ impl Api {
     }
 
     /// JSON з кешу; якщо сервер недоступний, віддає застарілу копію.
+    /// max_age = Some(0) - потрібні саме свіжі дані: при невдачі буде помилка, а не стара копія.
     async fn cached(&self, name: &str, path: &str, max_age: Option<u64>) -> Result<Value, ApiError> {
         let file = self.dir.join(format!("{name}.json.gz"));
         let old: Option<Value> = std::fs::read(&file).ok().and_then(|raw| {
@@ -125,6 +135,7 @@ impl Api {
                 })();
                 Ok(value)
             }
+            Err(e) if max_age == Some(0) => Err(e),
             Err(e) => old.ok_or(e),
         }
     }
@@ -241,11 +252,12 @@ impl Api {
         None
     }
 
-    /// limit = 0 означає весь доступний час.
+    /// limit = 0 означає весь доступний час; fresh - не брати історію з кешу.
     pub async fn load(
         &self,
         account_id: i64,
         limit: usize,
+        fresh: bool,
         hour_of: fn(i64) -> u32,
         progress: Progress<'_>,
     ) -> Result<Loaded, String> {
@@ -253,7 +265,7 @@ impl Api {
         let heroes = self.heroes().await?;
         let items = self.items().await?;
         let history = self
-            .cached(&format!("history/{account_id}"), &format!("/v1/players/{account_id}/match-history"), Some(600))
+            .cached(&format!("history/{account_id}"), &format!("/v1/players/{account_id}/match-history"), Some(if fresh { 0 } else { 600 }))
             .await?;
         // лише звичайні матчі (game_mode 1): unranked (1) і ranked (4)
         let mut public: Vec<(i64, i64)> = history

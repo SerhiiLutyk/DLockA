@@ -42,12 +42,13 @@ async fn load(
     account_id: i64,
     limit: usize,
     remember: Option<bool>,
+    fresh: Option<bool>,
 ) -> Result<Value, String> {
     let _busy = state.loading.try_lock().map_err(|_| "Завантаження вже триває".to_string())?;
     let progress = move |text: &str, done: usize, total: usize| {
         let _ = app.emit("progress", json!({"text": text, "done": done, "total": total}));
     };
-    let loaded = state.api.load(account_id, limit, local_hour, &progress).await?;
+    let loaded = state.api.load(account_id, limit, fresh.unwrap_or(false), local_hour, &progress).await?;
     *state.matches.lock().map_err(|e| e.to_string())? = loaded.matches;
     // перегляд чужого профілю не змінює, хто відкривається при запуску
     if remember != Some(false) {

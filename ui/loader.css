@@ -22,6 +22,7 @@
 .oc{position:absolute;width:var(--cw);height:calc(var(--cw)*1.55);left:calc(var(--cw)/-2);top:calc(var(--cw)*-.775);transform-style:preserve-3d;
   transform:rotateY(var(--a)) translateX(0px) translateZ(var(--r));animation:ld-deal 1.5s var(--ease) calc(var(--i)*45ms) both}
 .oc.set{animation:none;transition:transform .55s var(--ease) calc(var(--i)*14ms)}
+#loader.gather .ld-text{opacity:0;transition:opacity .2s}
 #loader.gather .oc{transform:rotateY(0deg) translateX(0px) translateZ(calc(var(--i)*1px))}
 .oc-flip{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .75s cubic-bezier(.3,1.5,.5,1)}
 .oc.lit .oc-flip{transform:rotateY(180deg)}

@@ -54,10 +54,10 @@ function careerBlock() {
   const gem = (value, label, art, color, i) => `<div class="gem" style="--g:${color};${delay(i, 90)}"><i>${art}</i><b data-count="${value}">${num(value)}</b><small>${label}</small></div>`;
   const line = (value, label) => `<div><b data-count="${value}">${num(value)}</b><small>${label}</small></div>`;
   return `<section class="panel c12 career"><div class="head"><h2>За весь час</h2><span class="mute">усі герої, усі режими з бази</span></div>
-    <div class="career-body"><div class="career-lines">${line(c.games, "зіграних ігор")}${line(c.wins, "виграних ігор")}${line(c.last_hits, "останні удари")}${line(c.denies, "перехоплення")}</div>
+    <div class="career-body"><div class="career-lines">${line(c.games, "зіграних ігор")}${line(c.wins, "виграних ігор")}${line(c.last_hits, "ласт-хіти")}${line(c.denies, "денаї")}</div>
     <div class="gems">${gem(c.kills, "вбивства", icon("target"), "#d0494d", 0)}${gem(c.assists, "асисти", icon("swords"), "#8a2bb0", 1)}${gem(c.souls, "зібрані душі", icon("coin"), "#63d3a8", 2)}
-      ${gem(total("healing"), "лікування", "<span>+</span>", "#93d01f", 3)}${gem(total("damage"), "шкода героям", icon("blade"), "#2f6fe0", 4)}${gem(total("obj_damage"), "шкода об'єктам", icon("tower"), "#c99a2e", 5)}</div></div>
-    <p class="mute career-note">Лікування та шкода — за ${D.matches.length} ${plural(D.matches.length, "розібраний матч", "розібрані матчі", "розібраних матчів")}${c.other ? ` (Street Brawl та інші режими: ${c.other}, вони лише в загальних цифрах)` : ""}.</p>
+      ${gem(total("healing"), "лікування", "<span>+</span>", "#93d01f", 3)}${gem(total("damage"), "урон героям", icon("blade"), "#2f6fe0", 4)}${gem(total("obj_damage"), "урон по об'єктах", icon("tower"), "#c99a2e", 5)}</div></div>
+    <p class="mute career-note">Лікування та урон — за ${D.matches.length} ${plural(D.matches.length, "розібраний матч", "розібрані матчі", "розібраних матчів")}${c.other ? ` (Street Brawl та інші режими: ${c.other}, вони лише в загальних цифрах)` : ""}.</p>
     <details class="missing"><summary>У грі ігор більше, ніж тут?</summary>
       <p>Програма бачить тільки матчі, які є в базі deadlock-api: сама гра їх туди не надсилає. Старі можна додати так:</p>
       <ol><li>Відкрий у браузері <b>${INGEST}</b> <button class="chip" data-copy="${INGEST}">скопіювати</button></li>
@@ -236,7 +236,7 @@ function matchups() {
   const ranked = [...solid].sort((a, b) => a.winrate - b.winrate);
   const [hard, easy] = state.matchup.includes("enemies") ? ["Найважче проти", "Найлегше проти"] : ["Найгірше разом з", "Найкраще разом з"];
   const summary = ranked.length > 1 ? `<p class="summary">${hard}: <b class="l">${esc(ranked[0].name)}</b> (${ranked[0].wins} з ${ranked[0].games}). ${easy}: <b class="w">${esc(ranked.at(-1).name)}</b> (${ranked.at(-1).wins} з ${ranked.at(-1).games}).</p>` : "";
-  return `${summary}<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"]])}
+  return `<h1>Проти кого</h1>${summary}<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"]])}
       ${seg("order", [["games", "Найчастіші"], ["best", "Найкращі"], ["worst", "Найгірші"]])}
       <span class="count">${state.order === "games" ? "" : "лише від 3 матчів"}</span></div>
     <section class="panel">${rows.slice(0, 24).map((r, i) => barRow(r, i)).join("") || `<p class="none-found">Замало матчів.</p>`}</section>`;
@@ -246,7 +246,7 @@ function habits() {
   const block = (cls, title, rows) => panel(cls, title, rows.map((r, i) => `<div style="margin-bottom:12px"><div class="head" style="margin:0 0 4px"><span>${esc(r.name)}</span><span><b class="num ${r.winrate >= .5 ? "w" : "l"}">${r.games ? pct(r.winrate) : "–"}</b> <small class="mute">${r.wins} з ${r.games}</small></span></div>
     <div class="meter ${r.winrate >= .5 ? "win" : "loss"}"><i style="--w:${r.winrate * 100}%;animation-delay:${i * 80}ms"></i></div></div>`).join("") || `<p class="none-found">Замало матчів.</p>`);
   const worst = [...D.streaks, ...D.hours, ...D.lengths].filter(r => r.games >= 5).sort((a, b) => a.winrate - b.winrate)[0];
-  return `${worst ? `<p class="summary">Найслабше тобі йде «<b>${esc(worst.name)}</b>»: перемог <b class="l">${pct(worst.winrate)}</b> (${worst.wins} з ${worst.games}).</p>` : ""}<h1>Коли грати</h1><p class="mute">Твій відсоток перемог залежно від серії, часу доби та довжини матчу.</p><div class="grid">
+  return `<h1>Коли грати</h1><p class="mute">Твій відсоток перемог залежно від серії, часу доби та довжини матчу.</p>${worst ? `<p class="summary">Найслабше тобі йде «<b>${esc(worst.name)}</b>»: перемог <b class="l">${pct(worst.winrate)}</b> (${worst.wins} з ${worst.games}).</p>` : ""}<div class="grid">
     ${block("c4", "Після поразок", D.streaks)}${block("c4", "Час доби", D.hours)}${block("c4", "Тривалість матчу", D.lengths)}</div>`;
 }
 
@@ -270,7 +270,7 @@ function findings(m) {
     const [, title, name, severity] = TEAM_TYPES.find(t => text.startsWith(t[0])) || ["", "Команда", "swords", 1];
     let group = team.find(g => g.title === title);
     if (!group) team.push(group = { title, severity, icon: name, lines: [], times: [] });
-    group.lines.push(text);
+    group.lines.push(text.replace(/^Злита перевага: на/, "На")); // заголовок картки вже це каже
     group.times.push(...timesIn(text, m.duration));
   }
   return { mine, team: team.sort((a, b) => b.severity - a.severity) };

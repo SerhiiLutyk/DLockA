@@ -58,9 +58,9 @@ function tagsFor(r, board) {
   else if (r.mvp) tags.push(["ключовий гравець", "gold"]);
   if (best("souls")) tags.push(["найбільше душ", "good"]);
   if (best("damage")) tags.push(["найбільше урону", "good"]);
-  if (best("obj_damage")) tags.push(["ламав об'єкти", "good"]);
-  if (best("healing")) tags.push(["лікував найбільше", "good"]);
-  if (r.deaths >= 6 && r.deaths === Math.max(...team.map(q => q.deaths))) tags.push(["найчастіше гинув у команді", "bad"]);
+  if (best("obj_damage")) tags.push(["найбільше по об'єктах", "good"]);
+  if (best("healing")) tags.push(["найбільше лікування", "good"]);
+  if (r.deaths >= 6 && r.deaths === Math.max(...team.map(q => q.deaths))) tags.push(["найбільше смертей у команді", "bad"]);
   if (rivalSouls && r.lane_souls) {
     if (r.lane_souls < rivalSouls * .85) tags.push(["програна лінія", "bad"]);
     else if (r.lane_souls > rivalSouls * 1.15) tags.push(["виграна лінія", "good"]);
@@ -225,7 +225,7 @@ function people() {
   const mates = D.people.filter(p => p.with_games >= 2), foes = D.people.filter(p => p.vs_games >= 2);
   const pick = (list, value) => [...list].sort((a, b) => value(b) - value(a))[0];
   const cards = [
-    ["Найчастіший союзник", pick(mates, p => p.with_games), p => `${p.with_games} матчів, перемог ${pct(rateOf(p.with_wins, p.with_games))}`, ""],
+    ["Найчастіший союзник", pick(mates, p => p.with_games), p => `${p.with_games} ${plural(p.with_games, "матч", "матчі", "матчів")}, перемог ${pct(rateOf(p.with_wins, p.with_games))}`, ""],
     ["З ким тобі йде найкраще", pick(mates, p => rateOf(p.with_wins, p.with_games) * 100 + p.with_games), p => `${p.with_wins} з ${p.with_games} разом`, "best"],
     ["Найнезручніший суперник", pick(foes, p => (1 - rateOf(p.vs_wins, p.vs_games)) * 100 + p.vs_games), p => `перемог проти: ${p.vs_wins} з ${p.vs_games}`, "worst"],
   ].filter(c => c[1]);

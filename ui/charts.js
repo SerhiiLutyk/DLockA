@@ -101,7 +101,7 @@ const Chrono = {
       const lost = f.lost_us > f.lost_them, cx = x(f.t), cy = fightY(cx, rows["бої"]);
       s += `<text x="${cx}" y="${cy + 28}" text-anchor="middle">${f.lost_them}:${f.lost_us}</text>`;
       s += event(f.t, cx, cy, 14, lost ? "#5590de" : "#cd9130", "swords",
-        `${time(f.t)} · ${lost ? "програний бій" : "виграний або рівний бій"}\nзабрали ${f.lost_them}, втратили ${f.lost_us}\nпершим загинув ${f.first}${f.first_me ? " (ти)" : ""}`);
+        `${time(f.t)} · ${lost ? "програний бій" : "виграний або рівний бій"}\nзабрали ${f.lost_them}, втратили ${f.lost_us}\nперша смерть: ${f.first}${f.first_me ? " (ти)" : ""}`);
     }
     const deathY = spread();
     for (const t of m.death_times) s += event(t, x(t), deathY(x(t), rows["твої смерті"]), 13, "#ff7a63", "skull", `${time(t)} · твоя смерть`);
