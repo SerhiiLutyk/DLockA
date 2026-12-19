@@ -228,7 +228,7 @@ function build(box, name, entry) {
     mixer?.update(dt);
     for (const { bone, base } of breathers) bone.quaternion.copy(base).multiply(nudge.setFromAxisAngle(axis, Math.sin(t * 1.9) * .018));
     const s = kit.state;
-    Object.assign(s, { dark: 0, gray: 0, ghost: 0, tint: 0, dx: 0, dy: 0 });
+    Object.assign(s, { dark: 0, gray: 0, ghost: 0, tint: 0, dx: 0, dy: 0, spin: 0 });
     refresh();
     kit.update(t);
     const u = entry.uniforms;
@@ -238,7 +238,7 @@ function build(box, name, entry) {
     pivot.position.set((s.dx + (1 - arrive) * 10) * v, s.dy * v, 0);
     /* поворот і нахил - довкола самого героя, а не початку координат */
     holder.position.set(0, 0, 0);
-    holder.rotation.set(0, turn + (calm.matches ? 0 : (1 - arrive) * -.45 + Math.sin(t * .7) * .05), 0);
+    holder.rotation.set(0, turn + s.spin + (calm.matches ? 0 : (1 - arrive) * -.45 + Math.sin(t * .7) * .05), 0);
     let shakeX = 0, shakeY = 0;
     for (const q of kit.shakes) {
       const k = (t - q.at) / q.dur;

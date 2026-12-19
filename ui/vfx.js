@@ -27,6 +27,36 @@ function radial(c, x, y, r, stops) {
 }
 
 const PAINT = {
+  bat: c => {
+    c.fillStyle = "#fff"; c.translate(64, 66);
+    c.beginPath(); c.moveTo(0, -14);
+    for (const s of [1, -1]) {
+      if (s < 0) c.moveTo(0, -14);
+      c.lineTo(s * 7, -26); c.lineTo(s * 10, -13); c.quadraticCurveTo(s * 34, -34, s * 62, -20);
+      c.quadraticCurveTo(s * 52, -8, s * 52, 8); c.quadraticCurveTo(s * 40, -4, s * 31, 10); c.quadraticCurveTo(s * 22, 0, s * 12, 14); c.quadraticCurveTo(s * 6, 20, 0, 24);
+    }
+    c.fill();
+  },
+  bird: c => {
+    c.fillStyle = "#fff";
+    c.beginPath(); c.moveTo(10, 70); c.quadraticCurveTo(24, 56, 42, 62); c.quadraticCurveTo(52, 22, 92, 8); c.quadraticCurveTo(76, 40, 82, 62);
+    c.quadraticCurveTo(104, 64, 122, 56); c.quadraticCurveTo(112, 80, 84, 82); c.quadraticCurveTo(50, 92, 28, 76); c.closePath(); c.fill();
+  },
+  card: c => {
+    const box = () => { c.beginPath(); c.roundRect(18, 6, 92, 116, 12); };
+    box(); c.fillStyle = "rgba(255,255,255,.3)"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 8; c.stroke();
+    c.fillStyle = "#fff"; c.beginPath(); c.moveTo(64, 34); c.lineTo(86, 64); c.lineTo(64, 94); c.lineTo(42, 64); c.fill();
+  },
+  rock: c => {
+    const shape = [[20, 58], [38, 22], [74, 14], [108, 44], [112, 80], [82, 110], [40, 106], [16, 84]];
+    c.beginPath(); shape.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = "rgba(255,255,255,.75)"; c.fill();
+    c.beginPath(); c.moveTo(38, 22); c.lineTo(74, 14); c.lineTo(108, 44); c.lineTo(62, 56); c.closePath(); c.fillStyle = "#fff"; c.fill();
+    c.beginPath(); c.moveTo(62, 56); c.lineTo(112, 80); c.lineTo(82, 110); c.lineTo(40, 106); c.closePath(); c.fillStyle = "rgba(150,150,150,.8)"; c.fill();
+  },
+  block: c => {
+    c.shadowColor = "#fff"; c.shadowBlur = 16; c.fillStyle = "rgba(255,255,255,.85)";
+    c.beginPath(); c.roundRect(22, 22, 84, 84, 10); c.fill();
+  },
   soft: c => radial(c, 64, 64, 64, [[0, .9], [.3, .62], [.6, .24], [.82, .07], [1, 0]]),
   glow: c => radial(c, 64, 64, 64, [[0, 1], [.2, .55], [.45, .18], [.75, .04], [1, 0]]),
   smoke: c => {
@@ -299,13 +329,14 @@ export function makeKit(scene, anchors) {
       }, { add, order: add ? 2 : 1 });
     },
     /* спалах: м'яка куля світла, що гасне, і відблиск на герої */
-    flash(at, from, color, { size = 60, life = .55, power = 1.3 } = {}) {
+    flash(at, from, color, { size = 60, life = .55, power = 1.3, lit = true } = {}) {
       kit.particles("glow", 2, (i, t, p) => {
         const q = P(t, at - .05, at + life), o = typeof from === "function" ? from() : from;
         if (q <= 0 || q >= 1) return;
         p.x = o[0]; p.y = o[1]; p.z = (o[2] || 0) + 6; p.s = size * (.4 + out(q)) * (i ? .28 : 1); p.a = (1 - q) * (i ? .3 : .4); p.c = i ? 0xffffff : color;
       }, { depth: false, order: 5 });
-      kit.light(t => {
+      /* кожне джерело світла дорожчає шейдер, тож дрібні спалахи обходяться без нього */
+      if (lit) kit.light(t => {
         const q = P(t, at - .05, at + life * 1.4), o = typeof from === "function" ? from() : from;
         return q > 0 && q < 1 ? { x: o[0], y: o[1], z: (o[2] || 0) + 20, color, power: .6 * power * (1 - q) } : null;
       });
