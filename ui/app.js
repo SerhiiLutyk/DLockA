@@ -3,7 +3,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-let listScroll = 0, D = null, M = null, tab = "overview", busy = false, account = null;
+let lastLoad = 0, listScroll = 0, D = null, M = null, tab = "overview", busy = false, account = null;
 
 const TABS = [
   ["overview", "Огляд", overview, '<path d="M4 8l5-1 2 13-5 1zM10 4h6v14h-6M16 7l4 2-3 11-3-1"/>'],
@@ -128,6 +128,7 @@ async function load(accountId) {
     D = await invoke("load", { accountId, limit: +$("#limit").value });
     Object.assign(state, { result: "all", hero: "", mistake: "", sort: "new", shown: 60, heroSel: null });
     tab = "overview";
+    lastLoad = Date.now();
     remember(accountId, String(D.profile.name || accountId));
     showProfile();
     render();
@@ -142,6 +143,49 @@ async function load(accountId) {
     $("#go").disabled = $("#refresh").disabled = false;
   }
 }
+
+/* оновлення без екрана завантаження: те, що на екрані, лишається на місці */
+async function refresh(manual = false) {
+  if (busy || !D) return;
+  busy = true;
+  const button = $("#refresh");
+  button.disabled = $("#go").disabled = true;
+  button.textContent = "Оновлюю…";
+  try {
+    const known = new Set(D.matches.map(m => m.match_id));
+    const data = await invoke("load", { accountId: account, limit: +$("#limit").value });
+    const fresh = data.matches.filter(m => !known.has(m.match_id));
+    D = data;
+    lastLoad = Date.now();
+    showProfile();
+    if (!M && fresh.length) {
+      const top = $("#scroll").scrollTop;
+      render(false);
+      animateView();
+      $("#scroll").scrollTop = top;
+    }
+    if (fresh.length) toast(`Нових матчів: ${fresh.length}. Останній: ${fresh[0].hero}, ${fresh[0].won ? "перемога" : "поразка"}`, fresh[0].match_id);
+    else if (manual) toast("Нових матчів поки немає. Вони з'являються на сервері за кілька хвилин після гри.");
+  } catch (e) {
+    if (manual) status(String(e), true);
+  } finally {
+    busy = false;
+    button.disabled = $("#go").disabled = false;
+    button.textContent = "Оновити дані";
+  }
+}
+
+let toastTimer;
+function toast(text, matchId) {
+  const el = $("#toast");
+  el.innerHTML = `<span>${esc(text)}</span>${matchId ? `<button class="btn" data-match="${matchId}">Розібрати</button>` : ""}`;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, matchId ? 20000 : 5000);
+}
+const stale = () => account && Date.now() - lastLoad > 10 * 60 * 1000;
+setInterval(() => { if (stale()) refresh(); }, 60 * 1000);
+addEventListener("focus", () => { if (stale()) refresh(); });
 
 async function search() {
   const text = $("#who").value.trim();
@@ -185,12 +229,15 @@ document.addEventListener("click", e => {
   const el = e.target.closest("button,[data-times]");
   if (!el) return;
   const d = el.dataset;
+  if (el.closest("#toast")) $("#toast").hidden = true;
   if (d.at) {
     $$(".chip.on").forEach(c => c.classList.remove("on"));
     el.classList.add("on");
     Chrono.highlight([+d.at]);
   }
   else if (d.tab) go(d.tab);
+  else if (d.goal) { setGoal(d.goal); tab = "overview"; render(); $("#scroll").scrollTop = 0; }
+  else if (d.ungoal !== undefined) { setGoal(null); render(); }
   else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
   else if (d.hero) {
     const listTop = $(".heroes").scrollTop;
@@ -232,7 +279,7 @@ document.addEventListener("input", e => {
 
 document.addEventListener("keydown", e => {
   if (e.ctrlKey && e.code === "KeyK") { e.preventDefault(); openSearch(); return; }
-  if (e.key === "F5") { e.preventDefault(); if (account) load(account); return; }
+  if (e.key === "F5") { e.preventDefault(); refresh(true); return; }
   if (e.key === "Escape") { if ($("#search").classList.contains("open")) closeSearch(); else if (M) go("matches"); return; }
   if (e.target.closest?.("input,select,textarea") || e.ctrlKey || e.altKey) return;
   const number = +e.key;
@@ -254,7 +301,7 @@ $("#update").addEventListener("click", async e => {
 });
 $("#form").addEventListener("submit", e => { e.preventDefault(); search(); });
 $("#change").addEventListener("click", openSearch);
-$("#refresh").addEventListener("click", () => account && load(account));
+$("#refresh").addEventListener("click", () => refresh(true));
 $("#check").addEventListener("click", () => checkUpdate(true));
 
 let resizing;

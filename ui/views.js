@@ -14,6 +14,35 @@ function table(head, rows) {
   return `<div class="scrollx"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
+/* ---------- ціль ---------- */
+
+const GOALS = "deadlock-coach-goals", GOAL_STREAK = 5;
+function goals() {
+  try { return JSON.parse(localStorage.getItem(GOALS)) || {}; } catch { return {}; }
+}
+const myGoal = () => goals()[D.profile.account_id];
+/* title = null прибирає ціль; відлік починається з наступного матчу */
+function setGoal(title) {
+  const all = goals();
+  if (title) all[D.profile.account_id] = { title, since: D.matches[0].start };
+  else delete all[D.profile.account_id];
+  localStorage.setItem(GOALS, JSON.stringify(all));
+}
+
+function goalBlock(goal) {
+  const code = codeOf(goal.title), r = D.recurring.find(q => q.title === goal.title);
+  const after = D.matches.filter(m => m.start > goal.since);
+  const broken = after.findIndex(m => m.mistakes.includes(goal.title));
+  const streak = broken < 0 ? after.length : broken;
+  const clean = after.filter(m => !m.mistakes.includes(goal.title)).length;
+  const done = streak >= GOAL_STREAK;
+  return `<section class="panel c12 focus ${done ? "done" : ""}" style="--tw:132px">${tarot(done ? "clean" : code)}<div>
+      <div class="over">${done ? "Ціль виконано" : "Твоя ціль"}</div><h1>${esc(goal.title)}</h1><p class="advice">${esc(r?.advice || "")}</p>
+      <div class="pips" aria-label="${streak} з ${GOAL_STREAK} матчів поспіль без помилки">${Array.from({ length: GOAL_STREAK }, (_, i) => `<i class="${i < streak ? "on" : ""}" style="${delay(i, 90)}"></i>`).join("")}<span>${Math.min(streak, GOAL_STREAK)} з ${GOAL_STREAK} поспіль без помилки</span></div>
+      <p class="mute">${after.length ? `Нових матчів після вибору цілі: ${after.length}, без помилки: ${clean}.` : "Зіграй матч: програма підхопить його сама."}</p>
+      <div class="actions"><button class="btn" data-filter="${esc(goal.title)}">Показати матчі з помилкою</button><button class="btn ghost" data-ungoal>${done ? "Обрати нову ціль" : "Прибрати ціль"}</button></div></div></section>`;
+}
+
 /* ---------- огляд ---------- */
 
 function ring(value, label) {
@@ -36,22 +65,23 @@ function focusBlock(r) {
   return `<section class="panel c12 focus" style="--tw:132px">${tarot(r.code)}<div>
       <div class="over">Почни з цього</div><h1>${esc(r.title)}</h1><p class="advice">${esc(r.advice)}</p>
       <p class="mute">Було у ${r.count} з ${D.totals.games} матчів.${worse ? ` З цією помилкою ти перемагаєш у <b class="l">${pct(r.wr_with)}</b>, без неї у <b class="w">${pct(r.wr_without)}</b>.` : ""}</p>
-      <div class="actions"><button class="btn" data-filter="${esc(r.title)}">Показати ці матчі</button>${open}</div></div></section>`;
+      <div class="actions"><button class="btn" data-goal="${esc(r.title)}" data-tip="Програма рахуватиме нові матчі без цієї помилки">Взяти в роботу</button><button class="btn ghost" data-filter="${esc(r.title)}">Показати ці матчі</button>${open}</div></div></section>`;
 }
 
 function overview() {
   const t = D.totals;
   const last = D.matches.slice(0, 30).reverse();
   const maxSouls = Math.max(...last.map(m => m.souls), 1);
+  const goal = myGoal();
   const top = costliest();
-  const others = D.goals.filter(g => g.code !== top?.code).slice(0, 2).map(g => `<button class="panel c6 curse" data-filter="${esc(g.title)}" style="--tw:88px">
+  const others = D.goals.filter(g => g.title !== (goal?.title || top?.title)).slice(0, 2).map(g => `<button class="panel c6 curse" data-filter="${esc(g.title)}" style="--tw:88px">
       ${tarot(g.code, "", "mini")}<div><div class="big">${pct(g.share)}</div><h3>${esc(g.title)}</h3><p>${esc(g.advice)}</p><p><u>показати матчі</u></p></div></button>`).join("");
   const trends = {
     winrate: () => lineChart(D.trend.map(q => [q.i, q.winrate]), { fmt: pct, xfmt: v => "матч " + v, ref: .5 }),
     souls: () => lineChart(D.trend.map(q => [q.i, q.souls_min]), { xfmt: v => "матч " + v }),
     deaths: () => lineChart(D.trend.map(q => [q.i, q.deaths]), { fmt: v => num(v, 1), xfmt: v => "матч " + v }),
   };
-  return `<div class="grid">${focusBlock(top)}</div>
+  return `<div class="grid">${goal ? goalBlock(goal) : focusBlock(top)}</div>
     <div class="grid">
       <section class="panel c5 ringbox">${ring(t.winrate, "вінрейт")}<div class="stat"><small>${t.games} матчів: ${t.wins} перемог</small>
         <small style="margin-top:8px">вбивства / смерті / асисти</small><b>${num(t.kills, 1)} / ${num(t.deaths, 1)} / ${num(t.assists, 1)}</b><small>душ за матч: ${num(t.souls)}</small></div></section>
@@ -115,7 +145,7 @@ function mistakes() {
         <div class="dots" style="margin-top:8px" data-tip="Останні 20 матчів, зліва старіші. Червоний ромб — помилка була.">${recent.map(m => `<i class="${m.mistakes.includes(r.title) ? "hit" : ""}"></i>`).join("")}</div></div>
       <div><small class="mute">вінрейт з помилкою ${pct(r.wr_with)}</small><div class="meter loss"><i style="--w:${r.wr_with * 100}%"></i></div>
         <small class="mute">без неї ${pct(r.wr_without)}</small><div class="meter win"><i style="--w:${(r.wr_without || 0) * 100}%"></i></div></div>
-      <button class="btn ghost" data-filter="${esc(r.title)}">Матчі</button></section>`; }).join("");
+      <span class="actions"><button class="btn ghost" data-filter="${esc(r.title)}">Матчі</button>${myGoal()?.title === r.title ? `<span class="good">твоя ціль</span>` : `<button class="btn ghost" data-goal="${esc(r.title)}">В ціль</button>`}</span></section>`; }).join("");
 }
 
 /* ---------- герої ---------- */
@@ -146,7 +176,9 @@ function matchups() {
   const all = D[state.matchup];
   const solid = all.filter(r => r.games >= 3);
   const rows = state.order === "games" ? all : [...solid].sort((a, b) => state.order === "best" ? b.winrate - a.winrate : a.winrate - b.winrate);
-  return `<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"], ["mates", "Гравці"]])}
+  const ranked = [...solid].sort((a, b) => a.winrate - b.winrate);
+  const summary = ranked.length > 1 ? `<p class="summary">Найважче: <b class="l">${esc(ranked[0].name)}</b> (${ranked[0].wins} з ${ranked[0].games}). Найкраще: <b class="w">${esc(ranked.at(-1).name)}</b> (${ranked.at(-1).wins} з ${ranked.at(-1).games}).</p>` : "";
+  return `${summary}<div class="toolbar">${seg("matchup", [["lane_enemies", "Вороги на лінії"], ["enemies", "Вороги в матчі"], ["allies", "Союзники"], ["mates", "Гравці"]])}
       ${seg("order", [["games", "Найчастіші"], ["best", "Найкращі"], ["worst", "Найгірші"]])}
       <span class="count">${state.order === "games" ? "" : "лише від 3 матчів"}</span></div>
     <section class="panel">${rows.slice(0, 24).map((r, i) => barRow(r, i)).join("") || `<p class="none-found">Замало матчів.</p>`}</section>`;
@@ -155,7 +187,8 @@ function matchups() {
 function habits() {
   const block = (cls, title, rows) => panel(cls, title, rows.map((r, i) => `<div style="margin-bottom:12px"><div class="head" style="margin:0 0 4px"><span>${esc(r.name)}</span><span><b class="num ${r.winrate >= .5 ? "w" : "l"}">${r.games ? pct(r.winrate) : "–"}</b> <small class="mute">${r.wins} з ${r.games}</small></span></div>
     <div class="meter ${r.winrate >= .5 ? "win" : "loss"}"><i style="--w:${r.winrate * 100}%;animation-delay:${i * 80}ms"></i></div></div>`).join("") || `<p class="none-found">Замало матчів.</p>`);
-  return `<h1>Коли грати</h1><p class="mute">Твій відсоток перемог залежно від серії, часу доби та довжини матчу.</p><div class="grid">
+  const worst = [...D.streaks, ...D.hours, ...D.lengths].filter(r => r.games >= 5).sort((a, b) => a.winrate - b.winrate)[0];
+  return `${worst ? `<p class="summary">Найслабше тобі йде «<b>${esc(worst.name)}</b>»: перемог <b class="l">${pct(worst.winrate)}</b> (${worst.wins} з ${worst.games}).</p>` : ""}<h1>Коли грати</h1><p class="mute">Твій відсоток перемог залежно від серії, часу доби та довжини матчу.</p><div class="grid">
     ${block("c4", "Після поразок", D.streaks)}${block("c4", "Час доби", D.hours)}${block("c4", "Тривалість матчу", D.lengths)}</div>`;
 }
 
