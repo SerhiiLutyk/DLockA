@@ -54,10 +54,10 @@ function deaths() {
     <div class="toolbar">${seg("phase", [["all", "Весь матч"], ["lane", "0–10 хв"], ["mid", "10–25 хв"], ["late", "Після 25 хв"]])}
       ${seg("result", [["all", "Усі"], ["win", "Перемоги"], ["loss", "Поразки"]])}
       <select data-select="hero" aria-label="Твій герой">${option("", "Усі твої герої")}${names.map(n => option(n, n)).join("")}</select>
-      <span class="count">${shown.length} смертей у ${games.length} матчах</span></div>
+      <span class="count">${shown.length} ${plural(shown.length, "смерть", "смерті", "смертей")} у ${games.length} ${plural(games.length, "матчі", "матчах", "матчах")}</span></div>
     <div class="grid">
       ${panel("c7", "Де ти помираєш", mapSvg(shown, { hot }))}
-      ${panel("c5", "Хто тебе вбиває", `<div class="killers">${killerRows(spots, 12, true)}</div><p class="mute">Натисни на ворога, щоб побачити на карті тільки його вбивства.</p>`)}
+      ${panel("c5", "Хто тебе вбиває", `<div class="killers">${killerRows(spots, 12, true)}</div>${state.killer ? `<button class="btn ghost" data-allkillers>Показати всіх</button>` : `<p class="mute">Натисни на ворога, щоб побачити на карті тільки його вбивства.</p>`}`)}
     </div>`;
 }
 
@@ -65,6 +65,6 @@ function deaths() {
 function matchDeaths(m) {
   const spots = m.death_spots || [];
   if (!spots.length) return "";
-  return `<div class="grid">${panel("c6", "Де ти помирав", mapSvg(spots, { numbered: true }), `<span class="mute">натисни номер, щоб знайти момент</span>`)}
+  return `<div class="grid" id="sec-deaths">${panel("c6", "Де ти помирав", mapSvg(spots, { numbered: true }), `<span class="mute">натисни номер, щоб знайти момент</span>`)}
     ${panel("c6", "Хто тебе вбив", killerRows(spots, 6, false))}</div>`;
 }

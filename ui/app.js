@@ -3,7 +3,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-let lastLoad = 0, listScroll = 0, D = null, M = null, tab = "overview", busy = false, account = null;
+let pending = null, origin = "matches", lastLoad = 0, listScroll = 0, D = null, M = null, tab = "overview", busy = false, account = null;
 
 const TABS = [
   ["overview", "Огляд", overview, '<path d="M4 8l5-1 2 13-5 1zM10 4h6v14h-6M16 7l4 2-3 11-3-1"/>'],
@@ -38,6 +38,7 @@ function intro(loading = false) {
 function render(animate = true) {
   Chrono.stop();
   M = null;
+  $("#tip").hidden = true;
   const view = D ? TABS.find(t => t[0] === tab)[2]() : intro();
   $("#main").innerHTML = `<div class="${animate ? "view" : ""}">${view}</div>`;
   document.body.classList.toggle("empty-state", !D);
@@ -47,8 +48,7 @@ function render(animate = true) {
 
 function go(name) {
   if (!D) return;
-  if (tab === "matches" && !M) listScroll = $("#scroll").scrollTop;
-  const restore = M && name === "matches" ? listScroll : 0;
+  const restore = M && name === origin ? listScroll : 0;
   tab = name;
   closeSearch();
   render(!restore);
@@ -71,7 +71,7 @@ function morph(from, draw) {
 async function openMatch(id, from) {
   const m = await invoke("get_match", { matchId: id });
   if (!m) return;
-  if (tab === "matches" && !M) listScroll = $("#scroll").scrollTop;
+  if (!M) { origin = tab; listScroll = $("#scroll").scrollTop; }
   Chrono.stop();
   M = m;
   tab = "matches";
@@ -102,16 +102,21 @@ function showRecent() {
   $("#pick").innerHTML = recent().filter(p => p.id !== account)
     .map(p => `<button class="btn ghost" data-account="${p.id}">${esc(p.name)}</button>`).join("");
 }
-const openSearch = () => { $("#search").classList.add("open"); showRecent(); setTimeout(() => $("#who").select(), 60); };
+const openSearch = () => { if (account && !$("#who").value) $("#who").value = account; $("#search").classList.add("open"); showRecent(); setTimeout(() => $("#who").select(), 60); };
 const closeSearch = () => { $("#search").classList.remove("open"); $("#pick").innerHTML = ""; };
 
 function showProfile() {
   const p = D.profile, name = p.name || p.account_id;
-  $("#profile").innerHTML = `${medal(String(name))}<div><strong>${esc(name)}</strong><small>${p.badge ? `ранг ${Math.floor(p.badge / 10)}.${p.badge % 10} · ` : ""}${num(D.totals.hours)} годин у ${D.totals.games} матчах</small></div>`;
+  $("#profile").innerHTML = `${medal(String(name))}<div><strong>${esc(name)}</strong><small>${p.badge ? `ранг ${Math.floor(p.badge / 10)}.${p.badge % 10} · ` : ""}${num(D.totals.hours)} ${plural(Math.round(D.totals.hours), "година", "години", "годин")} у ${D.totals.games} ${plural(D.totals.games, "матчі", "матчах", "матчах")}</small></div>`;
 }
 
 async function load(accountId) {
-  if (busy) return;
+  if (busy) {
+    pending = accountId;
+    closeSearch();
+    status("Зараз закінчу оновлення й відкрию цього гравця…");
+    return;
+  }
   busy = true;
   account = accountId;
   $("#go").disabled = $("#refresh").disabled = true;
@@ -142,7 +147,14 @@ async function load(accountId) {
     busy = false;
     document.body.classList.remove("loading");
     $("#go").disabled = $("#refresh").disabled = false;
+    runPending();
   }
+}
+
+function runPending() {
+  const next = pending;
+  pending = null;
+  if (next != null) load(next);
 }
 
 /* оновлення без екрана завантаження: те, що на екрані, лишається на місці */
@@ -162,7 +174,6 @@ async function refresh(manual = false) {
     if (!M && fresh.length) {
       const top = $("#scroll").scrollTop;
       render(false);
-      animateView();
       $("#scroll").scrollTop = top;
     }
     if (fresh.length) toast(`Нових матчів: ${fresh.length}. Останній: ${fresh[0].hero}, ${fresh[0].won ? "перемога" : "поразка"}`, fresh[0].match_id);
@@ -173,6 +184,8 @@ async function refresh(manual = false) {
     busy = false;
     button.disabled = $("#go").disabled = false;
     button.textContent = "Оновити дані";
+    lastLoad = Date.now(); // після невдачі не смикати сервер щохвилини
+    runPending();
   }
 }
 
@@ -190,7 +203,7 @@ addEventListener("focus", () => { if (stale()) refresh(); });
 
 async function search() {
   const text = $("#who").value.trim();
-  if (!text || busy) return;
+  if (!text) return;
   status("Шукаю профіль…");
   try {
     const players = await invoke("find", { text });
@@ -237,8 +250,8 @@ document.addEventListener("click", e => {
     Chrono.highlight([+d.at]);
   }
   else if (d.tab) go(d.tab);
-  else if (d.goal) { setGoal(d.goal); tab = "overview"; render(); $("#scroll").scrollTop = 0; }
-  else if (d.killer) { state.killer = state.killer === d.killer ? "" : d.killer; const top = $("#scroll").scrollTop; render(false); animateView(); $("#scroll").scrollTop = top; }
+  else if (d.goal) { setGoal(d.goal); tab = "overview"; render(); $("#scroll").scrollTop = 0; toast("Ціль обрано. Рахую матчі, зіграні після цього."); }
+  else if (d.killer) { state.killer = state.killer === d.killer ? "" : d.killer; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
   else if (d.ungoal !== undefined) { setGoal(null); render(); }
   else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
   else if (d.hero) {
@@ -250,17 +263,18 @@ document.addEventListener("click", e => {
     $("#scroll").scrollTop = 0;
   }
   else if (d.account) load(+d.account);
-  else if (d.back !== undefined) go("matches");
+  else if (d.back !== undefined) go(origin);
+  else if (d.reset !== undefined) { Object.assign(state, { result: "all", hero: "", mistake: "", shown: 60 }); render(false); }
+  else if (d.allkillers !== undefined) { state.killer = ""; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
   else if (d.more !== undefined) { state.shown += 60; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
-  else if (d.herofilter) { Object.assign(state, { hero: d.herofilter, mistake: "", result: "all", shown: 60 }); listScroll = 0; go("matches"); }
-  else if (d.filter) { Object.assign(state, { mistake: d.filter, result: "all", hero: "", shown: 60 }); listScroll = 0; M = null; go("matches"); }
-  else if (d.jump) $("#sec-" + d.jump).scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
+  else if (d.herofilter) { Object.assign(state, { hero: d.herofilter, mistake: "", result: "all", shown: 60 }); M = null; go("matches"); }
+  else if (d.filter) { Object.assign(state, { mistake: d.filter, result: "all", hero: "", shown: 60 }); M = null; go("matches"); }
+  else if (d.jump) $("#sec-" + d.jump)?.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
   else if (d.set) {
     state[d.set] = d.value;
     state.shown = 60;
     const top = $("#scroll").scrollTop;
     render(false);
-    animateView();
     $("#scroll").scrollTop = top;
   }
   else if (el.id === "play") Chrono.play();
@@ -276,6 +290,15 @@ document.addEventListener("change", e => {
   render(false);
 });
 
+let scrubbing = false;
+document.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || !e.target.closest?.("#chrono svg")) return;
+  scrubbing = true;
+  Chrono.seekAt(e.clientX);
+});
+document.addEventListener("pointermove", e => { if (scrubbing) Chrono.seekAt(e.clientX); });
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => { scrubbing = false; });
+
 document.addEventListener("input", e => {
   if (e.target.id === "seek") { Chrono.stop(); Chrono.seek(+e.target.value); }
 });
@@ -283,12 +306,17 @@ document.addEventListener("input", e => {
 document.addEventListener("keydown", e => {
   if (e.ctrlKey && e.code === "KeyK") { e.preventDefault(); openSearch(); return; }
   if (e.key === "F5") { e.preventDefault(); refresh(true); return; }
-  if (e.key === "Escape") { if ($("#search").classList.contains("open")) closeSearch(); else if (M) go("matches"); return; }
+  if (e.key === "Escape") { if ($("#search").classList.contains("open")) closeSearch(); else if (M) go(origin); return; }
   if (e.target.closest?.("input,select,textarea") || e.ctrlKey || e.altKey) return;
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("[data-at]:not(button),[data-times]")) {
+    e.preventDefault();
+    e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    return;
+  }
   const number = +e.key;
   if (number >= 1 && number <= TABS.length) go(TABS[number - 1][0]);
   if (M && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-    const order = filtered(), at = order.findIndex(q => q.match_id === M.match_id);
+    const order = around(M.match_id), at = order.findIndex(q => q.match_id === M.match_id);
     const next = order[at + (e.key === "ArrowLeft" ? -1 : 1)];
     if (next) openMatch(next.match_id);
   }

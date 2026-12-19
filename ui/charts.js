@@ -146,6 +146,15 @@ const Chrono = {
       <small>у боях ${taken}:${lost}, твоїх смертей ${m.death_times.filter(d => d <= t).length}</small>`;
   },
 
+  /* клік або протягування по графіку */
+  seekAt(clientX) {
+    const svg = $("#chrono svg");
+    const box = svg.getBoundingClientRect();
+    const x = (clientX - box.left) / box.width * this.W;
+    this.stop();
+    this.seek(Math.min(this.m.duration, Math.max(0, (x - 92) / (this.W - 112) * this.m.duration)));
+  },
+
   play() {
     if (this.frame) return this.stop();
     const from = this.t >= this.m.duration - 1 ? 0 : this.t, start = performance.now(), speed = this.m.duration / 14;
@@ -168,6 +177,8 @@ const Chrono = {
   highlight(times) {
     const g = $("#marks");
     if (!g) return;
+    this.stop();
+    this.seek(this.m.duration, false);
     g.innerHTML = times.map(t => `<g class="mark"><rect x="${this.x(t) - 11}" y="14" width="22" height="334" rx="4"/><line x1="${this.x(t)}" x2="${this.x(t)}" y1="14" y2="348"/></g>`).join("");
     $("#sec-chrono").scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
   },

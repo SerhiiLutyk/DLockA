@@ -392,3 +392,25 @@ button.killer:hover{background:#d8b25e14}
 .killer b{font:500 17px var(--num);text-align:right}.killer small{color:var(--soft);font-size:12px;text-align:right}
 @keyframes march{to{stroke-dashoffset:-10}}
 @media (max-width:1100px){.map{max-width:440px}}
+
+[id^="sec-"]{scroll-margin-top:52px}
+#chrono svg{cursor:crosshair;touch-action:none;user-select:none}
+.quiet.help{cursor:help;font:500 15px var(--num);border:1px solid var(--line);border-radius:50%;width:24px;height:24px;display:grid;place-items:center}
+.quiet.help:hover{transform:none}
+.toolbar select:has(option:checked:not([value=""]):not([value="new"])){border-color:var(--gold);color:var(--gold-hi)}
+/* низьке вікно: меню та стартовий екран мають вміщатися без накладань */
+@media (max-height:760px){
+  #nav{margin-top:6px;gap:0}
+  #nav button{padding:5px 0}
+  #nav button svg{width:22px;height:22px}
+  #ink{height:50px}
+  .intro{min-height:0;padding-top:0}
+  .intro .fan{height:30vh;--tw:min(112px,17vh);margin-bottom:6px}
+  .intro h1{font-size:36px;margin:0}
+  .empty-state #search{bottom:8px;padding-top:0;padding-bottom:0}
+}
+@media (max-height:760px){
+  .intro .fan{margin-bottom:34px}
+}
+/* карта смертей має бути видна цілком */
+@media (max-height:900px){.map{max-width:min(460px,calc(100vh - 210px));margin-inline:auto}}

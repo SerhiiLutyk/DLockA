@@ -9,6 +9,11 @@ const num = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("uk-UA", 
 const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
 const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const date = s => new Date(s * 1000).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+/* 1 гра, 2 гри, 5 ігор */
+function plural(n, one, few, many) {
+  const d = Math.abs(n) % 10, h = Math.abs(n) % 100;
+  return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+}
 const delay = (i, step = 35, max = 600) => `--d:${Math.min(i * step, max)}ms`;
 
 /* Медальйон із літерами замість портрета: колір завжди той самий для героя. */
