@@ -134,7 +134,7 @@ function showProfile() {
   $("#profile").innerHTML = `${medal(String(name))}<div><strong>${esc(name)}</strong><small>${p.badge ? `ранг ${Math.floor(p.badge / 10)}.${p.badge % 10} · ` : ""}${num(D.totals.hours)} ${plural(Math.round(D.totals.hours), "година", "години", "годин")} у ${D.totals.games} ${plural(D.totals.games, "матчі", "матчах", "матчах")}</small></div>`;
 }
 
-const loadedNote = () => `Проаналізовано ${D.totals.games} з ${D.available} матчів у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`;
+const loadedNote = () => `Проаналізовано ${D.totals.games} з ${D.available} ${plural(D.available, "матчу", "матчів", "матчів")} у базі${D.failed ? `, без деталей: ${D.failed}` : ""}.`;
 
 /* peek - заглянути в профіль іншого гравця, не роблячи його своїм */
 async function load(accountId, peek = false) {

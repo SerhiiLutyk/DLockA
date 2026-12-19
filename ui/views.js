@@ -70,7 +70,7 @@ function careerBlock() {
 
 function ring(value, label) {
   const len = 2 * Math.PI * 60;
-  return `<div class="ring"><svg viewBox="0 0 144 144"><circle class="track" cx="72" cy="72" r="60"/><circle class="value" cx="72" cy="72" r="60" style="--len:${len * value}"/></svg>
+  return `<div class="ring"><svg viewBox="0 0 144 144"><circle class="track" cx="72" cy="72" r="60"/>${value ? `<circle class="value" cx="72" cy="72" r="60" style="--len:${len * value}"/>` : ""}</svg>
     <b><span data-count="${value * 100}" data-suffix="%">${pct(value)}</span><small>${label}</small></b></div>`;
 }
 
@@ -87,7 +87,7 @@ function focusBlock(r) {
   const worse = r.wr_without != null && r.wr_without > r.wr_with;
   return `<section class="panel c12 focus" style="--tw:132px">${tarot(r.code)}<div>
       <div class="over">Почни з цього</div><h1>${esc(r.title)}</h1><p class="advice">${esc(r.advice)}</p>
-      <p class="mute">Було у ${r.count} з ${D.totals.games} матчів.${worse ? ` З цією помилкою ти перемагаєш у <b class="l">${pct(r.wr_with)}</b>, без неї у <b class="w">${pct(r.wr_without)}</b>.` : ""}</p>
+      <p class="mute">Було у ${r.count} з ${D.totals.games} ${plural(D.totals.games, "матчу", "матчів", "матчів")}.${worse ? ` З цією помилкою ти перемагаєш у <b class="l">${pct(r.wr_with)}</b>, без неї у <b class="w">${pct(r.wr_without)}</b>.` : ""}</p>
       <div class="actions"><button class="btn" data-goal="${esc(r.title)}" data-tip="Програма рахуватиме нові матчі без цієї помилки">Взяти в роботу</button><button class="btn ghost" data-filter="${esc(r.title)}">Показати ці матчі</button>${open}</div></div></section>`;
 }
 
@@ -108,14 +108,14 @@ function overview() {
     <div class="grid">
       <section class="panel c5 ringbox">${ring(t.winrate, "вінрейт")}<div class="stat"><small>${t.games} ${plural(t.games, "матч", "матчі", "матчів")}: ${t.wins} ${plural(t.wins, "перемога", "перемоги", "перемог")}</small>
         <small style="margin-top:8px">вбивства / смерті / асисти</small><b>${num(t.kills, 1)} / ${num(t.deaths, 1)} / ${num(t.assists, 1)}</b><small>душ за матч: ${num(t.souls)}</small></div></section>
-      <section class="panel c7"><div class="head"><h2>Останні ${last.length}</h2><span class="mute">натисни стовпчик, щоб відкрити матч</span></div>
+      <section class="panel c7"><div class="head"><h2>${last.length < 30 ? (last.length === 1 ? "Останній матч" : "Останні матчі") : "Останні 30"}</h2><span class="mute">натисни стовпчик, щоб відкрити матч</span></div>
         <div class="form-strip">${last.map((m, i) => `<button class="${m.won ? "" : "l"}" data-match="${m.match_id}" style="--h:${Math.max(18, m.souls / maxSouls * 100)}%;${delay(i, 22)}" data-tip="${m.won ? "перемога" : "поразка"} · ${esc(m.hero)}\n${m.kills}/${m.deaths}/${m.assists}, ${num(m.souls)} душ" aria-label="матч: ${esc(m.hero)}"></button>`).join("")}</div>
         <small class="mute">висота: душі, зелений: перемога, синій: поразка</small></section>
     </div>
     <div class="grid">${careerBlock()}</div>
     ${others ? `<h2 style="margin:4px 0 10px">Ще варто виправити</h2><div class="grid">${others}</div>` : ""}
     <div class="grid">
-      ${panel("c7", state.trend === "winrate" ? `Форма, середнє за ${D.window}` : "Форма", trends[state.trend](), seg("trend", [["winrate", "Вінрейт"], ["souls", "Душі/хв"], ["deaths", "Смерті"]]))}
+      ${panel("c7", state.trend === "winrate" && D.trend.length > 1 ? `Форма, середнє за ${D.window}` : "Форма", trends[state.trend](), seg("trend", [["winrate", "Вінрейт"], ["souls", "Душі/хв"], ["deaths", "Смерті"]]))}
       ${panel("c5", "Коли ти помираєш", deathBars(D.death_minutes))}
     </div>`;
 }
@@ -195,6 +195,7 @@ function matches() {
 
 function mistakes() {
   const recent = [...D.matches.slice(0, 20)].reverse();
+  if (!D.recurring.length) return `<h1>Повторювані помилки</h1><p class="none-found">За правилами програми повторюваних помилок не знайдено. Так тримати!</p>`;
   return `<h1>Повторювані помилки</h1><p class="mute">Зверху ті, що коштують тобі найбільше перемог.</p>`
     + [...D.recurring].sort((a, b) => ((b.wr_without ?? b.wr_with) - b.wr_with) * b.share - ((a.wr_without ?? a.wr_with) - a.wr_with) * a.share).map(r => { const a = ARCANA[r.code]; return `<section class="panel trial s${a.severity}">${icon(a.icon)}
       <div><span class="mute">${a.roman} · ${a.name}</span><h3>${esc(r.title)}</h3><p class="mute" style="margin:2px 0 0;font-size:13px">${esc(r.advice)}</p></div>
@@ -243,7 +244,7 @@ function matchups() {
 }
 
 function habits() {
-  const block = (cls, title, rows) => panel(cls, title, rows.map((r, i) => `<div style="margin-bottom:12px"><div class="head" style="margin:0 0 4px"><span>${esc(r.name)}</span><span><b class="num ${r.winrate >= .5 ? "w" : "l"}">${r.games ? pct(r.winrate) : "–"}</b> <small class="mute">${r.wins} з ${r.games}</small></span></div>
+  const block = (cls, title, rows) => panel(cls, title, rows.filter(r => r.games).map((r, i) => `<div style="margin-bottom:12px"><div class="head" style="margin:0 0 4px"><span>${esc(r.name)}</span><span><b class="num ${r.winrate >= .5 ? "w" : "l"}">${r.games ? pct(r.winrate) : "–"}</b> <small class="mute">${r.wins} з ${r.games}</small></span></div>
     <div class="meter ${r.winrate >= .5 ? "win" : "loss"}"><i style="--w:${r.winrate * 100}%;animation-delay:${i * 80}ms"></i></div></div>`).join("") || `<p class="none-found">Замало матчів.</p>`);
   const worst = [...D.streaks, ...D.hours, ...D.lengths].filter(r => r.games >= 5).sort((a, b) => a.winrate - b.winrate)[0];
   return `<h1>Коли грати</h1><p class="mute">Твій відсоток перемог залежно від серії, часу доби та довжини матчу.</p>${worst ? `<p class="summary">Найслабше тобі йде «<b>${esc(worst.name)}</b>»: перемог <b class="l">${pct(worst.winrate)}</b> (${worst.wins} з ${worst.games}).</p>` : ""}<div class="grid">
@@ -305,7 +306,7 @@ function matchView(m) {
         <input type="range" id="seek" min="0" max="${m.duration}" aria-label="Момент матчу"><div class="readout" id="readout"></div></div>
       <div class="legend"><span><i style="background:var(--us)"></i>веде твоя команда / виграний бій</span><span><i style="background:var(--them)"></i>ведуть вороги / програний бій</span><span>${icon("swords")}бій</span><span>${icon("skull", "bad")}твоя смерть</span><span>${icon("tower")}втрачений об'єкт</span><span>${icon("crown")}мід-бос</span></div>`)}</div>
 
-    <div class="grid" id="sec-errors" style="margin-top:14px">
+    <div class="grid" id="sec-errors" style="margin-top:14px;align-items:start">
       ${panel("c6", "Твої помилки", `<div class="cards">${mine.map(mistakeCard).join("") || `<p class="none-found">За правилами програми помилок не знайдено.</p>`}</div>`)}
       ${panel("c6", "Помилки команди", `<div class="cards">${team.map(mistakeCard).join("") || `<p class="none-found">Помітних провалів не знайдено.</p>`}</div>`)}
     </div>

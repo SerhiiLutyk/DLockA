@@ -162,7 +162,7 @@ impl Api {
             let mut url = reqwest::Url::parse("https://steamcommunity.com/id/").map_err(offline)?;
             url.path_segments_mut().map_err(|_| offline("URL"))?.pop_if_empty().push(name);
             url.set_query(Some("xml=1"));
-            let fail = |e: reqwest::Error| ApiError { message: format!("Steam не відповідає: {e}"), status: 0 };
+            let fail = |_: reqwest::Error| ApiError { message: "Steam не відповідає. Перевір інтернет або встав замість посилання свій код друга Steam.".into(), status: 0 };
             let xml = self.client.get(url).send().await.map_err(fail)?.text().await.map_err(fail)?;
             let found = xml.split_once("<steamID64>").map(|(_, r)| digits(r)).and_then(|d| d.parse::<i64>().ok());
             return match found {
