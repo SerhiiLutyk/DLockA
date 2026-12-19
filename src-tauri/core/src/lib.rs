@@ -12,6 +12,21 @@ use std::time::Duration;
 
 const BASE: &str = "https://api.deadlock-api.com";
 const STEAM64_OFFSET: i64 = 76_561_197_960_265_728;
+
+/// Швидке посилання для друзів (s.team/p/xxxx-xxxx): це account id, записаний літерами замість hex.
+fn from_invite(text: &str) -> Option<i64> {
+    const LETTERS: &str = "bcdfghjkmnpqrtvw";
+    let lower = text.to_lowercase();
+    let (_, rest) = lower.split_once("s.team/p/").or_else(|| lower.split_once("steamcommunity.com/user/"))?;
+    let hex = rest
+        .split(['/', '?', '#'])
+        .next()?
+        .chars()
+        .filter(|&c| c != '-')
+        .map(|c| LETTERS.find(c).and_then(|i| std::char::from_digit(i as u32, 16)))
+        .collect::<Option<String>>()?;
+    u32::from_str_radix(&hex, 16).ok().filter(|&id| id > 0).map(i64::from)
+}
 const DAY: u64 = 86_400;
 /// Рівень рангу, з яким порівнюємо.
 const TOP_BADGE: u32 = 90;
@@ -125,6 +140,9 @@ impl Api {
         if let Some(Ok(id)) = long.map(|d| d.parse::<i64>()) {
             return Ok(vec![id - STEAM64_OFFSET]);
         }
+        if let Some(id) = from_invite(text) {
+            return Ok(vec![id]);
+        }
         if is_number && text.len() <= 10 {
             return Ok(text.parse().into_iter().collect());
         }
@@ -138,7 +156,8 @@ impl Api {
             let found = xml.split_once("<steamID64>").map(|(_, r)| digits(r)).and_then(|d| d.parse::<i64>().ok());
             return match found {
                 Some(id) => Ok(vec![id - STEAM64_OFFSET]),
-                None => Err(ApiError { message: "Такого профілю Steam не знайдено".into(), status: 404 }),
+                None if xml.contains("<error>") => Err(ApiError { message: "Такого профілю Steam не знайдено".into(), status: 404 }),
+                None => Err(ApiError { message: "Steam зараз не віддає профіль. Встав замість посилання свій код друга Steam.".into(), status: 0 }),
             };
         }
         let mut url = reqwest::Url::parse(BASE).map_err(offline)?;
@@ -328,5 +347,19 @@ impl Api {
             .filter_map(|m| Some((m.match_id, serde_json::to_value(m).ok()?)))
             .collect();
         Ok(Loaded { data, matches })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::from_invite;
+
+    #[test]
+    fn decodes_invite_links() {
+        assert_eq!(from_invite("https://s.team/p/hj-qp"), Some(22202));
+        assert_eq!(from_invite("https://s.team/p/HJ-QP/ABCDEFGH"), Some(22202));
+        assert_eq!(from_invite("https://steamcommunity.com/user/hj-qp/"), Some(22202));
+        assert_eq!(from_invite("https://s.team/p/zz"), None);
+        assert_eq!(from_invite("просто нік"), None);
     }
 }

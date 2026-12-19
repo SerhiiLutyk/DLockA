@@ -58,48 +58,19 @@ function animateView() {
   $$("#main [data-count]").forEach(countUp);
 }
 
+/* нахил карти під курсором: не частіше одного разу за кадр */
+let tilting = 0;
 document.addEventListener("pointermove", e => {
-  const panel = e.target.closest?.(".panel");
-  if (panel) {
-    const r = panel.getBoundingClientRect();
-    panel.style.setProperty("--mx", e.clientX - r.left + "px");
-    panel.style.setProperty("--my", e.clientY - r.top + "px");
-  }
-  const card = e.target.closest?.(".tilt");
-  const inner = $(".tilt .tarot-inner");
-  if (inner && !calm.matches) {
-    const r = card?.getBoundingClientRect();
+  if (tilting || calm.matches) return;
+  tilting = requestAnimationFrame(() => {
+    tilting = 0;
+    const inner = $(".tilt .tarot-inner");
+    if (!inner) return;
+    const r = e.target.closest?.(".tilt")?.getBoundingClientRect();
     inner.style.setProperty("--ry", r ? `${((e.clientX - r.left) / r.width - .5) * 22}deg` : "0deg");
     inner.style.setProperty("--rx", r ? `${(.5 - (e.clientY - r.top) / r.height) * 18}deg` : "0deg");
-  }
+  });
 });
-
-/* золоті іскри на тлі */
-(() => {
-  const canvas = $("#embers"), ctx = canvas.getContext("2d");
-  let sparks = [];
-  const resize = () => {
-    canvas.width = innerWidth;
-    canvas.height = innerHeight;
-    sparks = Array.from({ length: 46 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 1.6 + .4, v: Math.random() * .25 + .08, p: Math.random() * 6.3 }));
-  };
-  const frame = t => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (const s of sparks) {
-      s.y -= s.v;
-      if (s.y < -4) { s.y = canvas.height + 4; s.x = Math.random() * canvas.width; }
-      ctx.globalAlpha = .18 + .3 * Math.abs(Math.sin(t / 1400 + s.p));
-      ctx.fillStyle = "#f4d99a";
-      ctx.beginPath();
-      ctx.arc(s.x + Math.sin(t / 2600 + s.p) * 14, s.y, s.r, 0, 6.3);
-      ctx.fill();
-    }
-    if (!calm.matches) requestAnimationFrame(frame);
-  };
-  addEventListener("resize", resize);
-  resize();
-  requestAnimationFrame(frame);
-})();
 
 function showTip(el, x, y) {
   const tip = $("#tip");
@@ -108,10 +79,14 @@ function showTip(el, x, y) {
   tip.style.left = Math.max(8, Math.min(x + 16, innerWidth - tip.offsetWidth - 8)) + "px";
   tip.style.top = Math.min(y + 16, innerHeight - tip.offsetHeight - 8) + "px";
 }
+let tipping = 0;
 document.addEventListener("mousemove", e => {
-  const el = e.target.closest?.("[data-tip]");
-  if (el) showTip(el, e.clientX, e.clientY);
-  else $("#tip").hidden = true;
+  cancelAnimationFrame(tipping);
+  tipping = requestAnimationFrame(() => {
+    const el = e.target.closest?.("[data-tip]");
+    if (el) showTip(el, e.clientX, e.clientY);
+    else $("#tip").hidden = true;
+  });
 });
 document.addEventListener("focusin", e => {
   if (e.target.dataset?.tip) {
