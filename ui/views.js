@@ -2,7 +2,7 @@
 /* Екрани. Дані й тексти аналізу приходять з Rust без змін. */
 
 const LEVELS = ["", "дрібниця", "важливо", "критично"];
-const state = { trend: "winrate", result: "all", hero: "", mistake: "", sort: "new", shown: 60, phase: "all", killer: "", heroSel: null, matchup: "lane_enemies", order: "games", current: null, boardSort: "score", people: "all", psort: "games", pname: "", person: null };
+const state = { trend: "winrate", result: "all", hero: "", mistake: "", sort: "new", shown: 60, phase: "all", killer: "", heroSel: null, rhero: null, rsort: "name", matchup: "lane_enemies", order: "games", current: null, boardSort: "score", people: "all", psort: "games", pname: "", person: null };
 
 const timesIn = (text, duration) => [...String(text).matchAll(/(\d{1,3}):([0-5]\d)/g)]
   .map(q => +q[1] * 60 + +q[2]).filter(t => t <= duration);
@@ -210,18 +210,21 @@ function mistakes() {
 
 function heroes() {
   const h = D.heroes.find(q => q.hero_id === state.heroSel) || D.heroes[0];
+  return `<div class="hero-layout"><nav class="heroes" aria-label="Мої герої">${D.heroes.map((q, i) => `<button class="hero-tile ${q === h ? "on" : ""}" data-hero="${q.hero_id}" style="${delay(i, 25)}">${medal(q.hero)}<span><strong>${esc(q.hero)}</strong>
+      <small>${q.games} ${plural(q.games, "гра", "гри", "ігор")} · <span class="${q.winrate >= .5 ? "w" : "l"}">${pct(q.winrate)}</span></small></span></button>`).join("")}</nav>
+    <div class="hero-detail">${heroDetail(h)}</div></div>`;
+}
+
+function heroDetail(h) {
   const value = (c, v) => c.key === "accuracy" ? pct(v) : num(v, v < 20 ? 1 : 0);
   const items = list => table(["предмет", "ти", "топи", "вінрейт у топів"], list.map(i => `<tr><td>${itemIcon(i.name)}${esc(i.name)} <span class="mute">T${i.tier}</span></td><td>${pct(i.you)}</td><td class="barcell" style="--w:${i.top * 100}%">${pct(i.top)}</td><td>${pct(i.winrate)}</td></tr>`));
-  return `<div class="hero-layout"><nav class="heroes" aria-label="Герої">${D.heroes.map((q, i) => `<button class="hero-tile ${q === h ? "on" : ""}" data-hero="${q.hero_id}" style="${delay(i, 25)}">${medal(q.hero)}<span><strong>${esc(q.hero)}</strong>
-      <small>${q.games} ${plural(q.games, "гра", "гри", "ігор")} · <span class="${q.winrate >= .5 ? "w" : "l"}">${pct(q.winrate)}</span></small></span></button>`).join("")}</nav>
-    <div>${poster(h.hero, `<div class="poster-stats">${ring(h.winrate, "вінрейт")}<div class="stat"><small>матчів</small><b>${h.games}</b></div><div class="stat"><small>душ за матч</small><b data-count="${h.souls}">${num(h.souls)}</b></div><div class="stat"><small>смертей</small><b>${num(h.deaths, 1)}</b></div><button class="btn ghost" data-herofilter="${esc(h.hero)}">Матчі на цьому герої</button></div>`, "compact")}<div class="grid">
+  return `${poster(h.hero, `<div class="poster-stats">${ring(h.winrate, "вінрейт")}<div class="stat"><small>матчів</small><b>${h.games}</b></div><div class="stat"><small>душ за матч</small><b data-count="${h.souls}">${num(h.souls)}</b></div><div class="stat"><small>смертей</small><b>${num(h.deaths, 1)}</b></div><button class="btn ghost" data-herofilter="${esc(h.hero)}">Матчі на цьому герої</button><button class="btn ghost" data-about="${h.hero_id}">Вміння та контрпіки</button></div>`, "compact")}<div class="grid">
       ${panel("c12", "Ти проти медіани високих рангів", h.compare.map(c => `<div class="versus"><span>${c.label}</span>
         <span class="diverge" data-tip="${c.diff >= 0 ? "краще на " : "гірше на "}${pct(Math.abs(c.diff))}"><i class="${c.diff >= 0 ? "good" : "bad"}" style="--w:${Math.min(Math.abs(c.diff), 1) * 50}%"></i></span>
         <b data-tip="ти">${value(c, c.you)}</b><b class="mute" data-tip="топи">${value(c, c.top)}</b></div>`).join(""), `<span class="mute">ти · топи</span>`)}
     </div>`
     + (h.items ? `<div class="grid">${panel("c6", "Топи беруть, а ти рідко", items(h.items.missing))}${panel("c6", "Береш ти, а топи рідко", items(h.items.extra))}</div>
-      <p class="mute">Відсоток у топів рахується відносно найпопулярнішого предмета цього героя.</p>` : `<p class="none-found">Порівняння предметів з'являється від 3 матчів на герої.</p>`)
-    + `</div></div>`;
+      <p class="mute">Відсоток у топів рахується відносно найпопулярнішого предмета цього героя.</p>` : `<p class="none-found">Порівняння предметів з'являється від 3 матчів на герої.</p>`);
 }
 
 /* ---------- матчапи та звички ---------- */

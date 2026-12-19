@@ -61,10 +61,12 @@ export function mountClip(box, name, onDone) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "clip-tag";
-  button.setAttribute("aria-label", "Показати ролик: " + ability);
+  button.dataset.ability = ability;
+  const title = window.abilityName?.(ability) || ability;
+  button.setAttribute("aria-label", "Показати ролик: " + title);
   const icon = ART.items[ability]?.img;
   if (icon) { const img = document.createElement("img"); img.src = icon; img.alt = ""; button.append(img); }
-  button.append("▶ " + ability);
+  button.append("▶ " + title);
 
   box.querySelector(".poster-body").before(video);
   box.append(button);

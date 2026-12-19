@@ -10,7 +10,8 @@ const TABS = [
   ["matches", "Матчі", matches, '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="10" cy="18" r="1.6"/>'],
   ["mistakes", "Помилки", mistakes, '<path d="M12 3l10 17H2zM12 10v5M12 17.5v.5"/>'],
   ["deaths", "Смерті", deaths, '<path d="M5 11a7 7 0 1 1 14 0c0 3-2 4-2 6H7c0-2-2-3-2-6zM9 17v4h6v-4"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/>'],
-  ["heroes", "Герої", heroes, '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8"/>'],
+  ["heroes", "Мої герої", heroes, '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8"/>'],
+  ["roster", "Персонажі", roster, '<rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'],
   ["matchups", "Проти кого", matchups, '<path d="M4 4l11 11M20 4L9 15M13 17l4-4M7 13l4 4M15 15l5 5M9 15l-5 5"/>'],
   ["people", "Гравці", people, '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4.500 3-7 7-7s7 2.500 7 7M16 5.200a3.500 3.500 0 0 1 0 6.600M18 13.500c2.500.800 4 3 4 6.500"/>'],
   ["habits", "Коли грати", habits, '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>'],
@@ -61,7 +62,7 @@ function render(animate = true) {
   if (animate) animateView();
   if (animate) Motion.at(".focus.done .tarot", { count: 36, far: 210 }, 700);
   // після будь-якого перемальовування афіша героя оживає знову
-  if (D && tab === "heroes") window.HeroFx?.enter($("#main .poster")?.dataset.hero, animate ? 500 : 80);
+  if (D && (tab === "heroes" || tab === "roster")) window.HeroFx?.enter($("#main .poster")?.dataset.hero, animate ? 500 : 80);
 }
 
 function go(name) {
@@ -296,14 +297,10 @@ document.addEventListener("click", e => {
   else if (d.killer) { state.killer = state.killer === d.killer ? "" : d.killer; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
   else if (d.ungoal !== undefined) { setGoal(null); render(); }
   else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
-  else if (d.hero) {
-    const listTop = $(".heroes").scrollTop;
-    state.heroSel = +d.hero;
-    render(false);
-    animateView();
-    $(".heroes").scrollTop = listTop;
-    $("#scroll").scrollTop = 0;
-  }
+  else if (d.hero) showHero(+d.hero);
+  else if (d.roster) showRoster(+d.roster);
+  else if (d.about) { state.rhero = +d.about; go("roster"); $(".hero-tile.on")?.scrollIntoView({ block: "nearest" }); }
+  else if (d.retry !== undefined) { ROSTER.failed = false; render(false); }
   else if (d.copy) {
     navigator.clipboard.writeText(d.copy).then(() => toast("Скопійовано: " + d.copy), () => toast("Не вдалося скопіювати. Виділи текст і натисни Ctrl+C."));
   }
@@ -370,6 +367,10 @@ document.addEventListener("keydown", e => {
     e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     return;
   }
+  if (!M && (tab === "heroes" || tab === "roster") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    const tiles = $$(".hero-tile:not([hidden])"), at = tiles.findIndex(t => t.classList.contains("on"));
+    tiles[at + (e.key === "ArrowLeft" ? -1 : 1)]?.click();
+  }
   const number = +e.key;
   if (number >= 1 && number <= TABS.length) go(TABS[number - 1][0]);
   if (M && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
@@ -407,7 +408,10 @@ listen("progress", ({ payload: p }) => {
 
 render();
 showRecent();
-loadArt().then(ok => { if (ok && D && !busy) { showProfile(); if (M) openMatch(M.match_id); else render(false); animateView(); } });
+loadArt().then(ok => {
+  if (ok && D && !busy) { showProfile(); if (M) openMatch(M.match_id); else render(false); animateView(); }
+  if (ok) loadRoster(); // щоб вкладка «Персонажі» відкривалась одразу
+});
 invoke("settings").then(s => {
   $("#version").textContent = "v" + s.version;
   if (s.account_id) {

@@ -240,6 +240,29 @@ tr.me{background:#d8b25e22}
 .hero-tile strong{display:block;font:16px/1.2 var(--head);white-space:nowrap}
 .hero-tile small{font:12px var(--num);color:var(--soft)}
 .hero-layout .c4{grid-column:span 5}.hero-layout .c8{grid-column:span 7}
+
+/* вкладка «Персонажі» */
+.roster input,.roster select{flex:none;width:100%;background:#050b0a;border:1px solid var(--line);border-radius:6px;color:var(--bone);font:13px var(--body);padding:7px 10px}
+.roster input:focus,.roster select:focus{border-color:var(--gold);outline:0}
+.roster .hero-tile{animation:none}.roster .hero-tile[hidden]{display:none}
+.playstyle{margin:0 0 10px;max-width:78ch}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.tags span{font-size:12px;color:var(--gold);border:1px solid var(--gold-dim);border-radius:999px;padding:2px 10px}
+.abilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.ability{display:flex;gap:12px;align-items:flex-start;padding:12px;background:#0a1513;border:1px solid var(--line);border-radius:8px}
+.ability-icon{flex:none;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--gold);background:var(--s3)}
+.ability-icon img{width:30px;height:30px;object-fit:contain;filter:brightness(0) invert(.92)}
+.ability h3{font-size:18px;margin:0}.ability small{font:12px var(--num);color:var(--soft)}
+.ability p{margin:6px 0 0;font-size:13px;line-height:1.5}
+.ability details p{color:var(--soft);padding-left:10px;border-left:2px solid var(--gold-dim)}
+.phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.phases h3{font-size:16px;margin:0 0 8px}.phases h3 small{font:12px var(--num);color:var(--soft)}
+.pick-item{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.pick-item strong{display:block;font-size:13px;font-weight:600}.pick-item small{font:12px var(--num);color:var(--soft)}
+.build-note{font-size:12px;margin:8px 0 0}
+.duel{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;width:100%;padding:6px 8px;background:none;border:0;border-radius:6px;color:var(--bone);text-align:left;font:14px var(--body)}
+.duel:hover{background:var(--s3)}
+.duel b{font:600 16px var(--num)}
 .versus{display:grid;grid-template-columns:150px 1fr 64px 64px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #2a474066;font-size:14px}
 .versus b{font:500 15px var(--num);text-align:right}
 .diverge{position:relative;height:10px;background:#050b0a;border-radius:5px}
