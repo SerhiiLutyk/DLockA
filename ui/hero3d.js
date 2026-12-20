@@ -42,16 +42,35 @@ function getRenderer() {
   return renderer;
 }
 
-/* матеріали гри без карт металу виходять темними; плюс тонкий кольоровий контур по краю */
+/* матеріали гри без карт металу виходять темними; плюс тонкий кольоровий контур по краю.
+   uForm - герой збирається знизу вгору з тліючим краєм (понад 1.4 - зібраний повністю) */
 function patch(material, uniforms) {
   if (material.metalness !== undefined && !material.metalnessMap) material.metalness = 0;
   material.roughness = Math.max(material.roughness ?? .7, .55);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.fragmentShader = "uniform vec3 uRim;\n" + shader.fragmentShader
+    shader.vertexShader = "varying vec3 vForm;\n" + shader.vertexShader
+      .replace("#include <project_vertex>", `#include <project_vertex>
+        vForm = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    shader.fragmentShader = `uniform vec3 uRim; uniform float uForm, uLow, uSpan; varying vec3 vForm;
+      float formHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float formNoise(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(formHash(i), formHash(i + vec3(1,0,0)), f.x), mix(formHash(i + vec3(0,1,0)), formHash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(formHash(i + vec3(0,0,1)), formHash(i + vec3(1,0,1)), f.x), mix(formHash(i + vec3(0,1,1)), formHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }\n` + shader.fragmentShader
       .replace("#include <dithering_fragment>", `#include <dithering_fragment>
         float rimF = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.4) * (0.35 + 0.65 * smoothstep(0.15, 0.85, abs(normal.x) + max(normal.y, 0.0) * 0.6));
-        gl_FragColor.rgb += uRim * rimF * 0.5;`);
+        gl_FragColor.rgb += uRim * rimF * 0.5;
+        if (uForm < 1.4) {
+          vec3 at = vForm * (16.0 / uSpan);
+          float k = (vForm.y - uLow) / uSpan * 0.75 + formNoise(at) * 0.28 + formNoise(at * 3.1) * 0.12;
+          if (k > uForm) discard;
+          float edge = smoothstep(uForm - 0.11, uForm, k);
+          vec3 fire = mix(uRim * 1.7, vec3(1.0, 0.92, 0.7), smoothstep(0.6, 1.0, edge));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fire, edge);
+          gl_FragColor.a = max(gl_FragColor.a, edge);
+        }`);
   };
   material.customProgramCacheKey = () => "hero";
   material.needsUpdate = true;
@@ -70,7 +89,7 @@ function loadModel(url) {
   if (entry) { models.delete(url); models.set(url, entry); return entry.ready; }
   entry = {};
   entry.ready = loader.loadAsync(url).then(gltf => {
-    const uniforms = { uRim: { value: new THREE.Color() } };
+    const uniforms = { uRim: { value: new THREE.Color() }, uForm: { value: 2 }, uLow: { value: 0 }, uSpan: { value: 1 } };
     const bones = {};
     gltf.scene.traverse(node => {
       if (node.isBone) bones[node.name] = node;
@@ -170,8 +189,11 @@ function build(box, name, entry) {
   const nudge = new THREE.Quaternion(), axis = new THREE.Vector3(1, 0, 0);
 
   const bounds = measure(entry, holder, mixer), size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());
+  entry.uniforms.uLow.value = bounds.min.y;
+  entry.uniforms.uSpan.value = size.y || 1;
   const camera = new THREE.PerspectiveCamera(FOV, w / h);
   const scratch = new THREE.Vector3(), origin = new THREE.Vector3();
+  const aim = { x: 0, y: 0 }, look = { x: 0, y: 0 };
   /* v - одна одиниця постановки: сота частина висоти афіші */
   let distance, aimY, v;
   const fit = () => {
@@ -196,17 +218,22 @@ function build(box, name, entry) {
     mixer?.update(dt);
     for (const { bone, base } of breathers) bone.quaternion.copy(base).multiply(nudge.setFromAxisAngle(axis, Math.sin(t * 1.9) * .018));
     const arrive = calm.matches ? 1 : out(P(t, 0, 1.5));
+    entry.uniforms.uForm.value = calm.matches || t >= 1.7 ? 2 : lerp(.02, 1.38, P(t, .05, 1.7) ** .85);
+    /* погляд плавно тягнеться за курсором */
+    const ease = Math.min(1, dt * 6);
+    look.x += (aim.x - look.x) * ease;
+    look.y += (aim.y - look.y) * ease;
     pivot.position.x = (1 - arrive) * 10 * v;
     /* поворот - довкола самого героя */
-    holder.rotation.y = turn + (calm.matches ? 0 : (1 - arrive) * -.45 + Math.sin(t * .7) * .05);
+    holder.rotation.y = turn + (calm.matches ? 0 : (1 - arrive) * -.45 + Math.sin(t * .7) * .05) + look.x * .22;
     /* камера під'їжджає на вході й далі ледь наближається */
     const zoom = calm.matches ? 1 : 1 + (1 - arrive) * .24 - out(P(t, 1.5, LENGTH)) * .045;
-    camera.position.set(origin.x, aimY, centre.z + distance * zoom);
+    camera.position.set(origin.x - look.x * 7 * v, aimY - look.y * 4 * v, centre.z + distance * zoom);
     camera.lookAt(origin.x, aimY, centre.z);
     renderer.render(scene, camera);
   };
 
-  const s = { box, name, entry, holder, mixer, scene, camera, frame: 0, time: 0, last: 0, hover: false };
+  const s = { box, name, entry, holder, mixer, scene, camera, aim, look, frame: 0, time: 0, last: 0, hover: false };
   s.draw = frame;
   s.observer = new ResizeObserver(() => {
     const nw = box.clientWidth, nh = box.clientHeight;
@@ -230,7 +257,8 @@ function run(s) {
     s.last = now;
     s.time += dt;
     s.draw(s.time, dt);
-    s.frame = !rolling(s.box) && (s.time < LENGTH || s.hover) ? requestAnimationFrame(tick) : 0;
+    const turning = Math.abs(s.aim.x - s.look.x) + Math.abs(s.aim.y - s.look.y) > .004;
+    s.frame = !rolling(s.box) && (s.time < LENGTH || s.hover || turning) ? requestAnimationFrame(tick) : 0;
   };
   s.frame = requestAnimationFrame(tick);
 }
@@ -245,7 +273,7 @@ async function play(box, name, from = 0) {
     s.time = from;
     s.mixer?.setTime(from);
     if (calm.matches) { s.draw(3, 0); return; }
-    if (rolling(box)) { cancelAnimationFrame(s.frame); s.frame = 0; s.draw(1.5, 0); return; }
+    if (rolling(box)) { cancelAnimationFrame(s.frame); s.frame = 0; s.draw(1.8, 0); return; }
     s.draw(from, 0);
     if (from < LENGTH) run(s);
   };
@@ -270,7 +298,6 @@ async function play(box, name, from = 0) {
   if (session !== s || mine !== ticket || !box.isConnected) return false;
   box.classList.add("has3d");
   start(s);
-  if (!calm.matches && !rolling(box)) renderer.domElement.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease-out" });
   return true;
 }
 
@@ -303,7 +330,16 @@ document.addEventListener("pointerover", e => {
   if (!session.frame) run(session);
 });
 document.addEventListener("pointerout", e => {
-  if (session?.hover && !session.box.contains(e.relatedTarget)) session.hover = false;
+  if (!session?.hover || session.box.contains(e.relatedTarget)) return;
+  session.hover = false;
+  session.aim.x = session.aim.y = 0;
+  if (!session.frame && !rolling(session.box)) run(session);
+});
+document.addEventListener("pointermove", e => {
+  if (!session?.hover || !session.box.contains(e.target)) return;
+  const r = session.box.getBoundingClientRect();
+  session.aim.x = (e.clientX - r.left) / r.width * 2 - 1;
+  session.aim.y = (e.clientY - r.top) / r.height * 2 - 1;
 });
 
 window.HeroFx = { enter, present, play, stop };

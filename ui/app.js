@@ -24,7 +24,15 @@ function syncNav() {
   }
   const on = $("#nav button.on");
   $("#ink").style.opacity = on ? 1 : 0;
-  if (on) $("#ink").style.transform = `translateY(${on.offsetTop}px)`;
+  if (!on) return;
+  const ink = $("#ink"), from = +(ink.dataset.y ?? on.offsetTop);
+  ink.style.transform = `translateY(${on.offsetTop}px)`;
+  ink.dataset.y = on.offsetTop;
+  // індикатор тягнеться, поки летить, - тим сильніше, чим далі
+  const far = Math.min(1, Math.abs(on.offsetTop - from) / 300);
+  // хвіст тягнеться назад, туди, звідки прилетів: за краї меню не вилазить
+  const tail = on.offsetTop > from ? "50% 100%" : "50% 0%";
+  if (far && !calm.matches) ink.animate([{ scale: "1 1", transformOrigin: tail }, { scale: `${1 - far * .18} ${1 + far * .7}`, transformOrigin: tail, offset: .3 }, { scale: "1 1", transformOrigin: tail }], { duration: 480, easing: "ease-out" });
 }
 
 function intro() {
@@ -60,54 +68,58 @@ function render(animate = true) {
   document.body.classList.toggle("empty-state", !D);
   syncNav();
   if (animate) animateView();
-  if (animate) Motion.at(".focus.done .tarot", { count: 36, far: 210 }, 700);
   // після будь-якого перемальовування афіша героя оживає знову
   keepInView();
-  if (D && (tab === "heroes" || tab === "roster")) window.HeroFx?.enter($("#main .poster")?.dataset.hero, animate ? 500 : 80);
+  if (D && (tab === "heroes" || tab === "roster")) {
+    if (animate) Cine.burn($("#main .poster"));
+    window.HeroFx?.enter($("#main .poster")?.dataset.hero, animate ? 500 : 80);
+  }
 }
 
-function go(name) {
+/* after - те, що треба зробити вже на новому екрані; fly - елемент, що перелітає туди */
+function go(name, after, fly) {
   if (!D) return;
   const restore = M && name === origin ? listScroll : 0;
+  const back = restore !== 0 || (M && name === origin) ? M.match_id : 0;
   const at = id => TABS.findIndex(t => t[0] === id);
-  document.body.dataset.dir = at(name) < at(tab) ? "up" : "down";
-  tab = name;
+  const way = at(name) < at(tab) ? -1 : 1;
+  const ticket = () => $(`.ticket[data-match="${back}"]`);
+  // з матчу афіша згортається назад у свій рядок
+  const shared = back ? [["card", $("#main .poster"), ticket]] : fly ? [["hero", fly, () => $("#main .poster-art")]] : [];
   closeSearch();
-  Motion.sweep();
-  render(!restore);
-  if (restore) animateView();
-  $("#scroll").scrollTop = restore;
-}
-
-/* портрет із картки списку перелітає в афішу матчу */
-function morph(from, draw) {
-  if (!from || !document.startViewTransition || calm.matches || document.hidden) return draw();
-  from.style.viewTransitionName = "hero";
-  document.startViewTransition(() => {
-    from.style.viewTransitionName = "";
-    draw();
-    const to = $("#main .poster-art");
-    if (to) to.style.viewTransitionName = "hero";
-  }).finished.finally(() => { const to = $("#main .poster-art"); if (to) to.style.viewTransitionName = ""; });
+  Cine.swap(back ? "return" : fly ? "fly" : "tab", () => {
+    tab = name;
+    render(!restore);
+    if (restore) animateView();
+    $("#scroll").scrollTop = restore;
+    // рядки, повернуті на місце, мають бути видимі одразу, щоб афіші було куди летіти
+    if (back) $$("#main .reveal").forEach(el => el.classList.add("in"));
+    after?.();
+  }, shared, way);
 }
 
 async function openMatch(id, from) {
   const m = await invoke("get_match", { matchId: id });
   if (!m) return;
+  const before = M?.match_id;
   if (!M) { origin = tab; listScroll = $("#scroll").scrollTop; }
   Chrono.stop();
   M = m;
   tab = "matches";
-  morph(from, () => {
+  const order = before ? around(m.match_id).map(q => q.match_id) : [];
+  const way = before && order.indexOf(before) > order.indexOf(m.match_id) ? -1 : 1;
+  const row = from?.closest(".ticket");
+  const shared = row ? [["card", row, () => $("#main .poster")], ["hero", from, () => $("#main .poster-art")]] : [];
+  Cine.swap(row ? "match" : "slide", () => {
     $("#main").innerHTML = `<div class="${from ? "" : "view"}">${matchView(m)}</div>`;
     $("#scroll").scrollTop = 0;
     syncNav();
     animateView();
     Chrono.draw(m);
     fillNames(m);
-    Motion.match(m);
+    if (!row) Cine.burn($("#main .poster"));
     window.HeroFx?.enter(m.hero);
-  });
+  }, shared, way);
 }
 
 function status(text, error = false) {
@@ -308,13 +320,21 @@ document.addEventListener("click", e => {
     Chrono.highlight([+d.at]);
   }
   else if (d.tab) go(d.tab);
-  else if (d.goal) { Motion.burst(e.clientX, e.clientY, { count: 30, far: 170 }); setGoal(d.goal); tab = "overview"; render(); $("#scroll").scrollTop = 0; toast("Ціль обрано. Рахую матчі, зіграні після цього."); }
+  else if (d.goal) {
+    setGoal(d.goal);
+    tab = "overview";
+    render();
+    $("#scroll").scrollTop = 0;
+    // карта цілі загартовується: проступає з золотого вогню
+    Cine.burn($(".focus .tarot"), { color: [236, 190, 92], from: [.5, .5], time: 1500 });
+    toast("Ціль обрано. Рахую матчі, зіграні після цього.");
+  }
   else if (d.killer) { state.killer = state.killer === d.killer ? "" : d.killer; const top = $("#scroll").scrollTop; render(false); $("#scroll").scrollTop = top; }
   else if (d.ungoal !== undefined) { setGoal(null); render(); }
   else if (d.match) openMatch(+d.match, el.querySelector(".portrait img"));
   else if (d.hero) showHero(+d.hero);
   else if (d.roster) showRoster(+d.roster);
-  else if (d.about) { state.rhero = +d.about; go("roster"); }
+  else if (d.about) { state.rhero = +d.about; go("roster", null, el.querySelector(".medal")); }
   else if (d.retry !== undefined) { ROSTER.failed = false; render(false); }
   else if (d.copy) {
     navigator.clipboard.writeText(d.copy).then(() => toast("Скопійовано: " + d.copy), () => toast("Не вдалося скопіювати. Виділи текст і натисни Ctrl+C."));
@@ -323,8 +343,7 @@ document.addEventListener("click", e => {
   else if (d.person) {
     Object.assign(state, { person: +d.person, people: "all", psort: "games", pname: "" });
     M = null;
-    go("people");
-    $(`.person[data-id="${d.person}"]`)?.scrollIntoView({ block: "center" });
+    go("people", () => $(`.person[data-id="${d.person}"]`)?.scrollIntoView({ block: "center" }));
   }
   else if (d.back !== undefined) go(origin);
   else if (d.reset !== undefined) { Object.assign(state, { result: "all", hero: "", mistake: "", shown: 60 }); render(false); }

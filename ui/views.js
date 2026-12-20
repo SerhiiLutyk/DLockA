@@ -174,7 +174,7 @@ function matches() {
     const d = days[key];
     return `<h3 class="day"><span>${key}</span><small>${d.games} ${plural(d.games, "матч", "матчі", "матчів")} · <b class="w">${d.wins}</b> : <b class="l">${d.games - d.wins}</b></small></h3>`;
   };
-  const tickets = list.slice(0, state.shown).map((m, i) => header(m) + `<button class="ticket ${m.won ? "" : "lost"}" data-match="${m.match_id}" style="${delay(i % 60, 28)};${heroColor(m.hero)}">
+  const tickets = list.slice(0, state.shown).map((m, i) => header(m) + `<button class="ticket ${m.won ? "" : "lost"}" data-match="${m.match_id}" style="${delay(i % 60, 28)};${heroColor(m.hero)}${ART.heroes[m.hero]?.bg ? `;--art:url('${esc(ART.heroes[m.hero].bg)}')` : ""}"><i class="ticket-art"></i>
       <span class="portrait">${ART.heroes[m.hero] ? picture(ART.heroes[m.hero].card, "") : medal(m.hero)}</span><span><strong>${esc(m.hero)}</strong><small class="${m.won ? "w" : "l"}">${m.won ? "перемога" : "поразка"} · ${date(m.start)} · ${time(m.duration)}</small></span>
       <span><b>${m.kills} / ${m.deaths} / ${m.assists}</b><span class="kdabar"><i class="k" style="width:${m.kills / (m.kills + m.deaths + m.assists || 1) * 100}%"></i><i class="d" style="width:${m.deaths / (m.kills + m.deaths + m.assists || 1) * 100}%"></i><i class="a" style="width:${m.assists / (m.kills + m.deaths + m.assists || 1) * 100}%"></i></span></span>
       <span><b>${num(m.souls / 1000, 1)}k</b><small>душ</small></span>

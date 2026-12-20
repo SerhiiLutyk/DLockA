@@ -58,20 +58,6 @@ function animateView() {
   $$("#main [data-count]").forEach(countUp);
 }
 
-/* нахил карти під курсором: не частіше одного разу за кадр */
-let tilting = 0;
-document.addEventListener("pointermove", e => {
-  if (tilting || calm.matches) return;
-  tilting = requestAnimationFrame(() => {
-    tilting = 0;
-    const inner = $(".tilt .tarot-inner");
-    if (!inner) return;
-    const r = e.target.closest?.(".tilt")?.getBoundingClientRect();
-    inner.style.setProperty("--ry", r ? `${((e.clientX - r.left) / r.width - .5) * 22}deg` : "0deg");
-    inner.style.setProperty("--rx", r ? `${(.5 - (e.clientY - r.top) / r.height) * 18}deg` : "0deg");
-  });
-});
-
 function showTip(el, x, y) {
   const tip = $("#tip");
   tip.hidden = false;

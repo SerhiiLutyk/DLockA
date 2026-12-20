@@ -211,6 +211,7 @@ function swapHero(tile, html, name) {
   $("#scroll").scrollTop = 0;
   $("#tip").hidden = true;
   animateView();
+  Cine.burn($(".hero-detail .poster"));
   window.HeroFx?.enter(name, 80);
 }
 
